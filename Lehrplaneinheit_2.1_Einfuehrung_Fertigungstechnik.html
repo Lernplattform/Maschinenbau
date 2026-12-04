@@ -3093,44 +3093,60 @@ function grains(g, st, f, hot, melt){
   if(sS > 0) SP.N.forEach(([a, b]) => add(g, "line", {x1:pos[a][0], y1:pos[a][1], x2:pos[b][0], y2:pos[b][1], stroke:col, "stroke-width":2 + 7*sS, "stroke-linecap":"round"}));
   pos.forEach(p => { add(g, "circle", {cx:p[0], cy:p[1], r:8.6*(1 + .06*sS), fill:col, stroke:"#4d565e", "stroke-width":.8}); add(g, "circle", {cx:p[0] - 2.5, cy:p[1] - 3, r:2.6, fill:"#ffffff", opacity:.45}); });
 }
+/* v2.3 Sinteranlage neu (Lehrkraft: „da passt nichts aber auch gar nichts zusammen!“). Ablauf über s = 0 … 3:
+   0 → 0,3 Füllschuh fährt zur Seite · 0,3 → 1 Oberstempel presst · 1 → 1,25 Oberstempel fährt hoch · 1,25 → 1,5 Unterstempel wirft den Grünling aus
+   1,5 → 1,65 Unterstempel zurück · 1,5 → 2 Grünling fährt auf dem Band in den Ofen · 2 → 2,8 Sintern (Glühen) · 2,8 → 3 Teil verlässt den Ofen, kühlt ab. */
+const SI = {die:[40, 180, 160, 236], bore:[86, 114], cav:228, punchUp:120, punchDown:204, belt:180, oven:[196, 372], partW:26, partH:20};
 function sinterScene(g, K, s, T0, o){
   o = o || {}; FT.hall(g, K, 0, 0, 420, 300, {floor:.9});
-  const melt = s >= 2 && T0 >= 1538, f = clamp((T0 - 700)/600, 0, 1);
-  /* Presse: Gestell, Oberstempel */
-  add(g, "rect", {x:20, y:18, width:12, height:252, fill:K.v("steel"), stroke:"#2f363c"}); add(g, "rect", {x:150, y:18, width:12, height:252, fill:K.v("steel"), stroke:"#2f363c"});
-  add(g, "rect", {x:12, y:10, width:158, height:24, rx:3, fill:K.h("blue"), stroke:"#132b40", filter:K.shadow()});
-  add(g, "rect", {x:12, y:258, width:158, height:20, rx:3, fill:K.h("blue"), stroke:"#132b40"});
-  const sp = clamp(s, 0, 1), up = s > 1 ? clamp((s - 1)*3, 0, 1) : 0, py = lerp(118, 188, ease(sp)) - up*70;
-  add(g, "rect", {x:84, y:34, width:14, height:Math.max(0, py - 48), fill:K.v("chrome"), stroke:"#2f363c"});
-  add(g, "rect", {x:70, y:py - 14, width:42, height:14, rx:2, fill:K.v("steel"), stroke:"#2f363c"});
-  add(g, "rect", {x:79, y:py, width:24, height:8, fill:K.v("steel"), stroke:"#2f363c"});
-  /* Matrize im Schnitt mit Unterstempel */
-  add(g, "rect", {x:42, y:176, width:98, height:62, fill:K.h("dark"), stroke:"#1d2226"});
-  add(g, "rect", {x:78, y:176, width:26, height:62, fill:"#1d2226"});
-  for(let k=0;k<8;k++){ add(g, "line", {x1:44 + k*4.4, y1:236, x2:44 + k*4.4 + 30, y2:178, stroke:"#8d969e", "stroke-width":.6}); add(g, "line", {x1:106 + k*4, y1:236, x2:106 + k*4 + 30, y2:178, stroke:"#8d969e", "stroke-width":.6}); }
-  const ej = s > 1 ? clamp((s - 1.25)*3, 0, 1) : 0, ub = lerp(222, 154, ej);
-  add(g, "rect", {x:79, y:ub, width:24, height:258 - ub, fill:K.v("steel"), stroke:"#2f363c"});
-  const powTop = lerp(176, py + 8, sp);
-  if(s < 1.3) add(g, "rect", {x:79, y:Math.min(powTop, ub - 4), width:24, height:Math.max(4, ub - Math.min(powTop, ub - 4)), fill:K.powder()});
-  /* Füllschuh */
-  const fs = clamp(s*3, 0, 1);
-  add(g, "rect", {x:lerp(72, 112, fs), y:150, width:44, height:26, rx:2, fill:K.v("grey"), stroke:"#2f363c"}); add(g, "rect", {x:lerp(76, 116, fs), y:154, width:36, height:18, fill:K.powder()});
+  const [dx0, dy0, dx1, dy1] = SI.die, [bx0, bx1] = SI.bore, bw = bx1 - bx0, bc = (bx0 + bx1)/2, melt = s >= 2 && T0 >= 1538, f = clamp((T0 - 700)/600, 0, 1);
+  const seg = (a, b) => clamp((s - a)/(b - a), 0, 1);
+  /* Stellungen */
+  const fsx = lerp(bc - 18, 124, ease(seg(0, .3)));
+  const press = ease(seg(.3, 1)), lift = ease(seg(1, 1.25));
+  const py = lerp(lerp(SI.punchUp, SI.punchDown, press), SI.punchUp, lift);              /* Unterkante Oberstempel */
+  const ub = lerp(lerp(SI.cav, dy0, ease(seg(1.25, 1.5))), SI.cav, ease(seg(1.5, 1.65))); /* Oberkante Unterstempel */
+  const powTop = s < 1 ? Math.max(dy0, py) : SI.punchDown;                                 /* Pulveroberkante in der Bohrung */
+  /* Gestell */
+  [22, 168].forEach(x => add(g, "rect", {x, y:30, width:10, height:236, fill:K.v("steel"), stroke:"#2f363c"}));
+  add(g, "rect", {x:12, y:12, width:166, height:24, rx:3, fill:K.h("blue"), stroke:"#132b40", filter:K.shadow()});
+  add(g, "rect", {x:12, y:262, width:166, height:20, rx:3, fill:K.h("blue"), stroke:"#132b40"});
+  /* Unterstempel (unter der Matrize sichtbar, in der Bohrung verdeckt durch den Schnitt) */
+  add(g, "rect", {x:bx0 + 1, y:ub, width:bw - 2, height:262 - ub, fill:K.v("steel"), stroke:"#2f363c"});
+  /* Matrize im Schnitt: zwei geschnittene Hälften mit Schraffur, dazwischen die Bohrung */
+  const half = (x, w) => { add(g, "rect", {x, y:dy0, width:w, height:dy1 - dy0, fill:K.h("dark"), stroke:"#1d2226"});
+    const hg = add(g, "g", {"clip-path":clipRect(K, x, dy0, w, dy1 - dy0)}); for(let k=-60; k<w; k+=6) add(hg, "line", {x1:x + k, y1:dy1, x2:x + k + 56, y2:dy0, stroke:"#9aa3ab", "stroke-width":.7}); };
+  half(dx0, bx0 - dx0); half(bx1, dx1 - bx1);
+  add(g, "rect", {x:bx0, y:dy0, width:bw, height:Math.max(0, (s < 1.25 ? Math.min(powTop, ub) : ub) - dy0), fill:"#15191c"});
+  if(s < 1.25) add(g, "rect", {x:bx0, y:powTop, width:bw, height:Math.max(0, ub - powTop), fill:K.powder(), opacity:.75 + .25*press});
+  if(s >= 1.25 && s < 1.5) add(g, "rect", {x:bx0, y:ub - (SI.cav - SI.punchDown), width:bw, height:SI.cav - SI.punchDown, fill:K.powder()});
+  if(s < 1.5 && ub < SI.cav) add(g, "rect", {x:bx0 + 1, y:ub, width:bw - 2, height:SI.cav - ub, fill:K.v("steel"), stroke:"#2f363c"});
+  /* Oberstempel */
+  add(g, "rect", {x:bc - 7, y:36, width:14, height:Math.max(0, py - 36 - 20), fill:K.v("chrome"), stroke:"#2f363c"});
+  add(g, "rect", {x:bc - 20, y:py - 20, width:40, height:12, rx:2, fill:K.v("steel"), stroke:"#2f363c"});
+  add(g, "rect", {x:bx0 + 1, y:py - 8, width:bw - 2, height:8, fill:K.v("steel"), stroke:"#2f363c"});
+  /* Füllschuh auf der Matrize */
+  add(g, "rect", {x:fsx, y:dy0 - 22, width:36, height:22, rx:2, fill:K.v("grey"), stroke:"#2f363c"});
+  add(g, "rect", {x:fsx + 4, y:dy0 - 18, width:28, height:14, fill:K.powder()});
   /* Durchlaufofen mit Gitterband */
-  const glow = s >= 1.6 && s < 3 ? clamp((s - 1.6)*3, 0, 1)*clamp((3 - s)*4, 0, 1) : 0, gk = glow*clamp((T0 - 500)/900, 0, 1);
-  add(g, "rect", {x:198, y:140, width:214, height:84, rx:6, fill:K.h("grey"), stroke:"#2f363c", filter:K.shadow()});
-  add(g, "rect", {x:214, y:176, width:182, height:40, fill:"#2a1a12"});
-  add(g, "rect", {x:214, y:176, width:182, height:40, fill:K.r("ovg", [[0,"#fff1b8"],[.5,"#ff8a1a"],[1,"#7a2208"]], .5, .6, .7), opacity:.15 + .85*gk});
-  add(g, "rect", {x:350, y:150, width:50, height:18, rx:2, fill:"#0d1a10"}); add(g, "text", {x:375, y:164, "text-anchor":"middle", class:"ft-d", style:"font-family:var(--mono);fill:#59f28a"}, [String(T0)]);
-  add(g, "rect", {x:120, y:216, width:298, height:8, fill:K.mesh(), stroke:"#2f363c", "stroke-width":.6});
-  [128, 410].forEach(x => add(g, "circle", {cx:x, cy:220, r:6, fill:K.v("steel"), stroke:"#2f363c"}));
+  const [ox0, ox1] = SI.oven, sinter = seg(2, 2.8), inOven = s >= 1.9 && s < 2.85, gk = inOven ? clamp((T0 - 500)/900, 0, 1)*Math.min(1, seg(1.9, 2.1)*1.5) : 0;
+  add(g, "rect", {x:dx1, y:SI.belt, width:414 - dx1, height:7, fill:K.mesh(), stroke:"#2f363c", "stroke-width":.6});
+  [dx1 + 4, 410].forEach(x => add(g, "circle", {cx:x, cy:SI.belt + 3.5, r:5, fill:K.v("steel"), stroke:"#2f363c"}));
+  add(g, "rect", {x:ox0, y:104, width:ox1 - ox0, height:76, rx:6, fill:K.h("grey"), stroke:"#2f363c", filter:K.shadow()});
+  add(g, "rect", {x:ox0 + 10, y:136, width:ox1 - ox0 - 20, height:44, fill:"#2a1a12"});
+  add(g, "rect", {x:ox0 + 10, y:136, width:ox1 - ox0 - 20, height:44, fill:K.r("ovg", [[0,"#fff1b8"],[.5,"#ff8a1a"],[1,"#7a2208"]], .5, .7, .7), opacity:.12 + .88*gk});
+  add(g, "rect", {x:ox1 - 56, y:110, width:46, height:20, rx:2, fill:"#0d1a10"}); add(g, "text", {x:ox1 - 33, y:125, "text-anchor":"middle", class:"ft-d", style:"font-family:var(--mono);fill:#59f28a"}, [String(T0)]);
   /* Grünling bzw. Sinterteil */
   let part = null;
-  if(s > 1.3){ const mv = clamp((s - 1.45)/.4, 0, 1), x = s < 2.85 ? lerp(78, 280, mv) : lerp(280, 362, clamp((s - 2.85)/.15, 0, 1)), y = mv > 0 ? 194 : ub - 22, Tp = glow > 0 ? lerp(20, T0, gk) : 20;
-    part = [x + 13, y + 10];
-    if(melt) add(g, "ellipse", {cx:x + 14, cy:214, rx:22, ry:5, fill:"#ffc04a"});
-    else { FT.bush(g, K, {x, y, w:26, h:20, look:"sinter"}); if(Tp > 400) add(g, "rect", {x, y, width:26, height:20, fill:FT.heat(Tp), opacity:.75}); } }
-  if(!o.nolab){ TL(g, 91, 50, "Presse", {"text-anchor":"middle"}); TL(g, 30, 254, "Matrize", {}); TL(g, 305, 246, "Sinterofen", {"text-anchor":"middle"}); if(s < .9) TL(g, 120, 144, "Füllschuh", {}); }
-  return {part, melt, f, tgt:s < 1.3 ? [91, (powTop + ub)/2] : part};
+  if(s >= 1.25){ const pw = SI.partW, ph = SI.partH, mv = ease(seg(1.5, 2)), out = ease(seg(2.8, 3));
+    const x = s < 1.5 ? bc - pw/2 : s < 2.8 ? lerp(bc - pw/2, (ox0 + ox1)/2 - pw/2, mv) : lerp((ox0 + ox1)/2 - pw/2, 384, out);
+    const y = s < 1.5 ? ub - ph - 3 : SI.belt - ph - 3, Tp = inOven ? lerp(20, T0, gk) : 20;
+    part = [x + pw/2, y + ph/2];
+    if(s >= 1.5){ if(melt && s >= 2) add(g, "ellipse", {cx:x + pw/2, cy:SI.belt - 2, rx:24, ry:5, fill:"#ffc04a"});
+      else FT.cylV(g, K, {x, y, w:pw, h:ph, ry:4.5, fill:Tp > 400 ? K.hot(Tp, "v") : K.v("sinter"), top:Tp > 400 ? K.hot(Tp + 60, "v") : null, hole:13, holeFill:"#20262b"}); } }
+  if(!o.nolab){ TL(g, bc + 26, 70, "Oberstempel", {}); TL(g, 100, 254, "Matrize", {"text-anchor":"middle"}); TL(g, ox0 + 12, 126, "Sinterofen", {});
+    if(s < .25) TL(g, bc + 22, dy0 - 28, "Füllschuh", {}); if(s >= 1.3 && s < 1.6) TL(g, bc + 20, dy0 - 30, "Grünling", {}); if(s > 2.9) TL(g, 384 + 13, SI.belt + 26, "fertig", {"text-anchor":"middle"}); }
+  return {part, melt, f, tgt:s < 1.25 ? [bc, (powTop + ub)/2] : part};
 }
 function simSI(){
   const host = $("#fig-si"), ctrl = $("#ctrl-si"); if(!host) return;
@@ -3143,9 +3159,10 @@ function simSI(){
   function draw(){
     g.replaceChildren();
     const r = sinterScene(g, K, shown, T0), s = Math.round(shown), f = r.f, melt = s >= 2 && T0 >= 1538;
-    const hot = shown >= 2 && shown < 2.9 ? clamp((T0 - 600)/700, 0, 1) : 0, tg = r.tgt || [91, 200];
-    FT.loupe(g, K, {cx:316, cy:66, r:54, tx:tg[0], ty:tg[1], tr:9}, lg => { const sub = add(lg, "g", {transform:`translate(${316 - 210*.62},${66 - 200*.62}) scale(.62)`}); grains(sub, Math.min(shown, 2), f, hot, melt); });
-    TL(g, 210, 24, "Pulverkörner", {"text-anchor":"middle"});
+    const hot = shown >= 2 && shown < 2.8 ? clamp((T0 - 600)/700, 0, 1) : 0, tg = r.tgt || [100, 210];
+    const gs = shown < 1 ? clamp(shown*1.4 - .4, 0, 1) : shown < 2 ? 1 + clamp((shown - 2)*3, 0, 1) : 1 + clamp((shown - 2)/.8, 0, 1);
+    FT.loupe(g, K, {cx:340, cy:52, r:44, tx:tg[0], ty:tg[1], tr:8}, lg => { const sub = add(lg, "g", {transform:`translate(${340 - 210*.5},${52 - 200*.5}) scale(.5)`}); grains(sub, gs, f, hot, melt && shown >= 2); });
+    TL(g, 290, 36, "Pulverkörner", {"text-anchor":"end"});
     const por = s === 0 ? "ca. 45 %" : s === 1 ? "ca. 20 %" : melt ? "–" : `ca. ${Math.round(20 - 12*f)} %`;
     const fest = s === 0 ? "keine (loses Pulver)" : s === 1 ? "gering: Grünling zerbricht leicht" : melt ? "–" : f < .2 ? "gering: zu kalt, kaum Brücken" : f < .6 ? "mittel" : "hoch";
     $("#si-tv").textContent = T0 + " °C";
@@ -3154,7 +3171,7 @@ function simSI(){
   const go = d => { st = clamp(st + d, 0, 3); run = true; A.start(); };
   $("#si-n").onclick = () => go(1); $("#si-b").onclick = () => go(-1);
   $("#si-t").oninput = e => { T0 = +e.target.value; draw(); };
-  const A = anim(host, dt => { if(!run) return; const d = st - shown; if(Math.abs(d) < .01){ shown = st; run = false; } else shown += Math.sign(d)*Math.min(Math.abs(d), dt/2.2); draw(); });
+  const A = anim(host, dt => { if(!run) return; const d = st - shown; if(Math.abs(d) < .01){ shown = st; run = false; } else shown += Math.sign(d)*Math.min(Math.abs(d), dt/3); draw(); });
   draw();
 }
 FIG["le-sinter"] = h => { const {svg, K} = root(h, 420, 190, "Pulverkörner beim Sintern: lose, gepresst, gesintert");
@@ -3335,12 +3352,24 @@ function simWB(){
   const A = anim(host, dt => { if(!run) return; p = Math.min(5, p + dt*.55); if(p >= 5) run = false; draw(); });
   draw();
 }
-FIG["le-wb"] = h => { const {svg} = root(h, 420, 250, "Temperaturverläufe beim Härten, Vergüten und Nitrieren");
-  const g = add(svg, "g", {transform:"translate(0,-170)"});
-  [["v", "#2f7fc0", "Vergüten", 5], ["n", "#2f8f55", "Nitrieren", 2.6], ["h", "#d4432c", "Härten", 2.2]].forEach(([k, c, n, w], i) => {
-    wbDiag(g, PROF[k].w, 5, {col:c, dot:false, x0:46, x1:300, y0:390, y1:190, w, grid:i === 0});
-    add(svg, "line", {x1:316, x2:340, y1:40 + i*26, y2:40 + i*26, stroke:c, "stroke-width":3}); T(svg, 346, 45 + i*26, n, {}); });
-  T(svg, 316, 140, "Abschrecken:", {}); T(svg, 316, 160, "steiler Abfall", {}); T(svg, 214, 92, "Anlassen", {"text-anchor":"middle"}); };
+/* v2.3 (Lehrkraft: „was ist das für ein … Diagramm!“): drei getrennte Temperaturverläufe untereinander statt übereinanderliegender Kurven */
+FIG["le-wb"] = h => { const {svg} = root(h, 420, 450, "Temperaturverläufe beim Härten, Vergüten und Nitrieren, je ein Diagramm mit nummerierten Abschnitten");
+  /* Abschnitte als Nummern an der Kurve [x, T], Erklärung in der Zeile unter dem Diagramm */
+  const rows = [["h", "#d4432c", "Härten", [[.5, 420], [1.5, 840], [2.1, 430]], "① Erwärmen  ② Halten bei ≈ 840 °C  ③ Abschrecken in Wasser"],
+                ["v", "#2f7fc0", "Vergüten", [[.5, 420], [1.5, 840], [2.1, 430], [3.35, 600]], "①–③ wie Härten  ④ Anlassen bei ≈ 600 °C"],
+                ["n", "#2f8f55", "Nitrieren", [[.4, 260], [2.5, 520], [4.6, 275]], "① Erwärmen  ② ≈ 520 °C, viele Stunden  ③ langsam abkühlen"]];
+  const NUM = "①②③④";
+  rows.forEach(([k, c, n, marks, leg], i) => { const y0 = 34 + i*142, x0 = 52, x1 = 410, X = x => lerp(x0, x1, x/5), Y = v => lerp(y0 + 86, y0, v/1000);
+    T(svg, 8, y0 - 12, n, {cls:"lbl"});
+    [0, 500, 1000].forEach(v => { add(svg, "line", {x1:x0, x2:x1, y1:Y(v), y2:Y(v), class:"grid"}); T(svg, x0 - 6, Y(v) + 5, v, {"text-anchor":"end"}); });
+    add(svg, "line", {x1:x0, x2:x1, y1:Y(0), y2:Y(0), class:"axis"}); add(svg, "line", {x1:x0, x2:x0, y1:Y(0), y2:Y(1000) - 4, class:"axis"});
+    const P0 = PROF[k].w, pts = []; for(let x=0; x<=5.0001; x+=.02) pts.push(X(x).toFixed(1) + "," + Y(profAt(P0, x).T).toFixed(1));
+    add(svg, "polyline", {points:pts.join(" "), fill:"none", stroke:c, "stroke-width":3, "stroke-linejoin":"round"});
+    marks.forEach(([x, v], m) => { const cx = X(x) + (m === 0 ? -16 : m === 2 ? 16 : 0), cy = Y(v) - (m === 1 || m === 3 || (k === "n" && m === 1) ? 13 : 0);
+      add(svg, "circle", {cx, cy, r:9, fill:"var(--surface)", stroke:c, "stroke-width":1.6}); T(svg, cx, cy + 5, String(m + 1), {"text-anchor":"middle", cls:"lbl"}); });
+    T(svg, x0, Y(0) + 22, leg.replace(/[①②③④]/g, d => "(" + (NUM.indexOf(d) + 1) + ")"), {});
+  });
+  T(svg, 410, 444, "Zeit nicht maßstäblich", {"text-anchor":"end"}); };
 FIG["le-rand"] = h => { const {svg, K} = root(h, 420, 180, "Schliffbilder nach Härten, Vergüten, Nitrieren: dunkel = hart");
   schliff(svg, K, 70, 66, 42, "hw", "gehärtet"); schliff(svg, K, 210, 66, 42, "vw", "vergütet"); schliff(svg, K, 350, 66, 42, "nw", "nitriert"); };
 FIG["le-nitr"] = h => { const {svg, K} = root(h, 420, 262, "Nitrieren: Bauteile im Plasma, Lupe auf die Randschicht");
