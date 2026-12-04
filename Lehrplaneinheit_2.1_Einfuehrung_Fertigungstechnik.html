@@ -2868,7 +2868,13 @@ const segs = (id, list, cur) => `<div class="segbtns" id="${id}">${list.map(([k,
 const press = (box, v) => box.querySelectorAll("[data-v]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v===String(v))));
 const onSeg = (box, fn) => box.addEventListener("click", e => { const b = e.target.closest("[data-v]"); if(b){ press(box, b.dataset.v); fn(b.dataset.v); } });
 const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-const arrowLine = (p, x1, y1, x2, y2, col, w, mk) => add(p, "line", {x1, y1, x2, y2, stroke:col, "stroke-width":w||2, "marker-end":mk});
+/* v2.2 Pfeil als eigene Spitze im Verhältnis zur Strichstärke (Länge 5·w, Breite 3,6·w): gut erkennbar, aber nicht klobig; Schaft endet in der Spitze */
+const arrowLine = (p, x1, y1, x2, y2, col, w, mk) => { w = w || 2; if(!mk) return add(p, "line", {x1, y1, x2, y2, stroke:col, "stroke-width":w});
+  const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1)/L, uy = (y2 - y1)/L, hl = Math.min(5*w, L*.45), hw = 1.8*w, bx = x2 - ux*hl, by = y2 - uy*hl;
+  const g = add(p, "g", {});
+  add(g, "line", {x1, y1, x2:x2 - ux*hl*.6, y2:y2 - uy*hl*.6, stroke:col, "stroke-width":w});
+  add(g, "polygon", {points:`${x2},${y2} ${bx - uy*hw},${by + ux*hw} ${x2 - ux*hl*.72},${y2 - uy*hl*.72} ${bx + uy*hw},${by - ux*hw}`, style:`fill:${col}`});
+  return g; };
 let clipN = 0;
 const clipRect = (K, x, y, w, h) => { const id = "fc" + (++clipN) + "_" + Math.floor(Math.random()*1e6); K.defs.appendChild(el("clipPath", {id}, [el("rect", {x, y, width:w, height:h})])); return `url(#${id})`; };
 
