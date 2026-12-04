@@ -3384,9 +3384,12 @@ function honScene(g, K, vu, va, s, o){
   hatchPath(vu, va, s, x0 + 14, x1 - x0 - 28, top, bot - top).forEach(d => add(hg, "path", {d, fill:"none", stroke:"#4a525a", "stroke-width":.9, opacity:.6}));
   [[x0, x0 + 14], [x1 - 14, x1]].forEach(([a, b]) => { add(g, "rect", {x:a, y:top, width:b - a, height:bot - top, fill:"#c4ccd3", stroke:"#2f363c"}); for(let y=top; y<bot - 7; y+=7) add(g, "line", {x1:a, y1:y + 7, x2:b, y2:y, stroke:"#2f363c", "stroke-width":.6}); });
   FT.honTool(g, K, {x:x0 + 16, y:yS - 40, w:x1 - x0 - 32, h:80, top:0, rot:s/180});
-  const mk = arrowDefs(K.defs, "#d4432c");
-  add(g, "path", {d:"M84,30 A26,8 0 1 0 136,30", fill:"none", stroke:"#d4432c", "stroke-width":2.4, "marker-end":mk}); TC(g, 142, 36, "Drehen", "#b3301c");
-  arrowLine(g, 206, 160, 206, 122, "#d4432c", 2.4, mk); arrowLine(g, 206, 182, 206, 220, "#d4432c", 2.4, mk); TC(g, 214, 176, "Hub", "#b3301c");
+  /* v2.3 Dreh- und Hubpfeil mit eigenen Spitzen, Beschriftung frei neben der Lupe */
+  const red = "#d4432c", head = (x, y, ux, uy) => add(g, "polygon", {points:`${x},${y} ${x - ux*12 - uy*5.5},${y - uy*12 + ux*5.5} ${x - ux*8.5},${y - uy*8.5} ${x - ux*12 + uy*5.5},${y - uy*12 - ux*5.5}`, style:`fill:${red}`});
+  add(g, "path", {d:"M86,26 A26,9 0 1 0 128,32", fill:"none", stroke:red, "stroke-width":3}); head(136, 27, .85, -.53);
+  TC(g, 144, 34, "Drehen", "#b3301c");
+  add(g, "line", {x1:212, y1:136, x2:212, y2:224, stroke:red, "stroke-width":3}); head(212, 126, 0, -1); head(212, 234, 0, 1);
+  TC(g, 212, 116, "Hub", "#b3301c", {"text-anchor":"middle"});
   TL(g, 110, 314, "Zylinderbuchse im Schnitt", {"text-anchor":"middle"});
 }
 function honLoupe(g, K, vu, va, s, cx, cy, r){
@@ -3437,7 +3440,7 @@ function simHL(){
     <div class="readout" id="hl-out"></div>`;
   function draw(){
     g.replaceChildren();
-    if(mode === "hon"){ honScene(g, K, vu, va, s); honLoupe(g, K, vu, va, s, 322, 140, 80);
+    if(mode === "hon"){ honScene(g, K, vu, va, s); honLoupe(g, K, vu, va, s, 336, 150, 74);
       const al = 2*Math.atan(va/vu)*180/Math.PI;
       $("#hl-out").innerHTML = `<span>Umfangsgeschwindigkeit</span><b>${vu} m/min</b><span>Hubgeschwindigkeit</span><b>${va} m/min</b><span>Kreuzungswinkel α</span><b>${va ? fz(al) + "°  (tan(α/2) = v_a/v_u)" : "0°: nur Umfangsrillen, kein Kreuzschliff"}</b>`;
     } else { lapScene(g, K, lt); lapLoupe(g, K, lt, c, prof, 332, 90, 70);
@@ -3456,7 +3459,7 @@ function simHL(){
     draw(); });
   draw();
 }
-FIG["le-hon"] = h => { const {svg, K} = root(h, 420, 320, "Honahle in einer Zylinderbuchse, Lupe auf den Kreuzschliff"); honScene(svg, K, 30, 15, 1500); honLoupe(svg, K, 30, 15, 1500, 322, 140, 80); };
+FIG["le-hon"] = h => { const {svg, K} = root(h, 420, 320, "Honahle in einer Zylinderbuchse, Lupe auf den Kreuzschliff"); honScene(svg, K, 30, 15, 1500); honLoupe(svg, K, 30, 15, 1500, 336, 150, 74); };
 FIG["le-laepp"] = h => { const {svg, K} = root(h, 420, 320, "Läppmaschine, Lupe auf den Spalt mit losem Korn"); lapScene(svg, K, .6); lapLoupe(svg, K, .6, 4, lapProf(), 332, 90, 70); };
 
 /* ---------- Schneidkeil ---------- */
@@ -3481,6 +3484,9 @@ function forcePlan(g, K, beta, F, O, step, o){
   const line = (p, n, st) => { let a = -1e4, b = 1e4; [[0, bx[0], bx[2]], [1, bx[1], bx[3]]].forEach(([k, lo, hi]) => { if(Math.abs(n[k]) < 1e-9) return; const t1 = (lo - p[k])/n[k], t2 = (hi - p[k])/n[k]; a = Math.max(a, Math.min(t1, t2)); b = Math.min(b, Math.max(t1, t2)); });
     if(b > a) add(g, "line", {x1:p[0] + n[0]*a, y1:p[1] + n[1]*a, x2:p[0] + n[0]*b, y2:p[1] + n[1]*b, stroke:st, "stroke-width":1.3, "stroke-dasharray":"7 4"}); };
   const dash = !o.nodash;
+  /* v2.3 (Lehrkraft: „zeichne den Kraftangriffspunkt in die Spitze des Meißels“): Keil im Kräfteplan, Spitze = Angriffspunkt O */
+  if(o.wedge !== false){ const hh = beta*Math.PI/360, Lw = o.wedgeLen ?? 28, A = [O[0] - Lw*Math.sin(hh), O[1] - Lw*Math.cos(hh)], B = [O[0] + Lw*Math.sin(hh), O[1] - Lw*Math.cos(hh)];
+    add(g, "polygon", {points:`${O[0]},${O[1]} ${A[0]},${A[1]} ${B[0]},${B[1]}`, fill:"#9aa4ad", opacity:.55, stroke:"#3d454d", "stroke-width":1.2}); }
   if(dash && step >= 2){ line(O, nL, COL.wl); line(O, nR, COL.wl); }
   if(dash && step >= 3){ line(E, nL, COL.sh); line(E, nR, COL.sh); }
   if(step >= 1){ arrowLine(g, O[0], O[1], E[0], E[1], COL.F, 3, mkF); TC(g, E[0] + 8, (O[1] + E[1])/2 + 5, "F", COL.F); }
@@ -3527,8 +3533,8 @@ FIG["le-keil"] = h => { const {svg, K} = root(h, 420, 400, "Flachmeißel im Holz
 FIG["le-beta"] = h => { const {svg, K} = root(h, 420, 250, "Zwei Keilwinkel bei gleicher Kraft");
   FT.paper(svg, K, 4, 4, 412, 242);
   const a = add(svg, "g", {transform:"translate(-85,0) scale(.82)"}), b = add(svg, "g", {transform:"translate(160,0) scale(.82)"});
-  keilScene(a, K, 80, [210, 96], {block:false, w:30, h:80, blade:30}); forcePlan(a, K, 80, 700, [210, 110], 4, {nodash:true});
-  keilScene(b, K, 40, [210, 96], {block:false, w:30, h:80, blade:50}); forcePlan(b, K, 40, 700, [210, 110], 4, {nodash:true});
+  keilScene(a, K, 80, [210, 110], {block:false, w:30, h:80, blade:30}); forcePlan(a, K, 80, 700, [210, 110], 4, {nodash:true, wedge:false});
+  keilScene(b, K, 40, [210, 110], {block:false, w:30, h:80, blade:50}); forcePlan(b, K, 40, 700, [210, 110], 4, {nodash:true, wedge:false});
   TC(svg, 88, 234, "β = 80°: je ≈ 545 N", "#1d2226", {"text-anchor":"middle"}); TC(svg, 332, 234, "β = 40°: je ≈ 1 023 N", "#1d2226", {"text-anchor":"middle"}); };
 FIG["a13-keile"] = h => { const {svg, K} = root(h, 420, 230, "Spaltkeil mit 30° und Kaltmeißel mit 70°"); FT.table(svg, K, 0, 0, 420, 230);
   FT.chisel(svg, K, {x:110, y:190, beta:30, w:44, h:160, blade:110, shadow:true}); FT.chisel(svg, K, {x:310, y:190, beta:70, w:44, h:160, blade:40, shadow:true});
