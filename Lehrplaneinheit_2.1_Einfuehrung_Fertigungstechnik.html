@@ -550,6 +550,9 @@ table.lz th{background:var(--surface2)}
 .barrow .bb > span{display:block; height:100%; background:var(--blue); transition:width .6s}
 .barrow .bb.ref > span{background:var(--muted)}
 .bars{display:flex; flex-direction:column; gap:5px}
+/* v2.0 Schriftklassen für Bildbeschriftungen (lib_bild_ft.js), am Handy größer wie .lbl/.lbl-s */
+svg.gfx .ft-s{font-size:14px} svg.gfx .ft-l{font-size:16px} svg.gfx .ft-d{font-size:13px} svg.gfx .ft-i{font-size:12px}
+@media (max-width:520px){ svg.gfx .ft-s{font-size:17px} svg.gfx .ft-l{font-size:18px} svg.gfx .ft-d{font-size:17px} svg.gfx .ft-i{font-size:16px} }
 </style>
 <div class="site-head">
   <div class="site-inner">
@@ -2577,330 +2580,621 @@ window.LM_ZX = {
 queueMicrotask(() => { build(); E.renderTabs(); });
 })();
 
-/* ============ Grafiken und Simulationen LE 2.1 Einführung Fertigungstechnik (v1.0, 04.12.2026) ============
-   Alle Grafiken schmal (viewBox 420) mit Schriftklasse „big“, Layout „sim kop“ (Grafik oben, Bedienung darunter).
-   Simulationen: Hauptgruppen-Labor (Teilchenmodell), Sinterpresse, Galvanikbad (Faraday, Schichtdicke ∼ J·t), Härterei
-   (Härten/Vergüten/Nitrieren, Temperaturverlauf, Querschnitt), Hon- und Läppstation (Kreuzschliff tan(α/2) = v_a/v_u, Läppen),
-   Schneidkeil-Labor (Kräfteparallelogramm, F_Z = F/(2·sin(β/2)), Maßstab 1 mm ≙ 10 N).
-   Alle Bauteile und Zahlen eigen (nicht aus Skript, Präsentation oder Klausur). */
+/* ============ Bildbibliothek Fertigungstechnik (window.FT), v1.0 04.12.2026 ============
+   Plastische Bauteile und Anlagen für die Einheiten im Ordner fertigung\ (Vorbild: pruef\lib_bild.js, Stil der Videos der Lehrkraft:
+   gerenderte Szenen, Holztisch, Metall mit Glanz, Glut, Plasma). Alles eigene SVG-Zeichnungen, keine Bilddateien.
+   Aufruf: const K = FT.kit(defs); dann FT.<teil>(g, K, {…}). Szenenbeschriftungen mit FT.TL (Text mit hellem Rand, auf Bildern lesbar,
+   hell und dunkel gleich). */
 (function(){
 "use strict";
-const {el, lin, rad, svgRoot, anim, arrowDefs} = LM.G;
+const {el, lin, rad, uid} = LM.G;
+const add = (p, tag, a, k) => p.appendChild(el(tag, a, k));
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, t) => a + (b - a)*t;
+const hex = c => [1,3,5].map(i => parseInt(c.slice(i, i+2), 16));
+const mix = (a, b, t) => { const A = hex(a), B = hex(b); return "#" + A.map((v,i) => Math.round(lerp(v, B[i], clamp(t,0,1))).toString(16).padStart(2,"0")).join(""); };
+const P = pts => pts.map(p => p.map(v => (+v).toFixed(1)).join(",")).join(" ");
+
+const STOPS = {
+  steel:  [[0,"#59636c"],[.16,"#c9d1d8"],[.32,"#f4f7f9"],[.5,"#aab4bd"],[.78,"#6f7b85"],[1,"#434c55"]],
+  chrome: [[0,"#4a535b"],[.1,"#dfe6ec"],[.2,"#ffffff"],[.3,"#9fabb5"],[.52,"#eef2f5"],[.72,"#7a8690"],[1,"#38414a"]],
+  dark:   [[0,"#262c31"],[.25,"#5f6870"],[.42,"#8d969e"],[.65,"#4a525a"],[1,"#1f2429"]],
+  black:  [[0,"#0e1012"],[.35,"#3b4046"],[.5,"#4d535a"],[1,"#0b0d0f"]],
+  bronze: [[0,"#6b4a1c"],[.25,"#c8984f"],[.42,"#f2d394"],[.68,"#a87a36"],[1,"#553912"]],
+  brass:  [[0,"#6e5410"],[.3,"#d9b44a"],[.45,"#fff0b3"],[.65,"#c39a2c"],[1,"#5c460c"]],
+  copper: [[0,"#6b3416"],[.25,"#d98a52"],[.4,"#ffd2a8"],[.6,"#c87640"],[1,"#5a2a10"]],
+  cast:   [[0,"#3f454b"],[.3,"#767d84"],[.55,"#61686f"],[1,"#33383d"]],
+  blue:   [[0,"#16324a"],[.3,"#36668f"],[.45,"#6d9cc2"],[.7,"#285177"],[1,"#132b40"]],
+  green:  [[0,"#183c2b"],[.35,"#2f6a4b"],[.5,"#4c8c66"],[1,"#173627"]],
+  grey:   [[0,"#4d555c"],[.35,"#8b939a"],[.5,"#a2a9af"],[1,"#454c52"]],
+  sinter: [[0,"#50565c"],[.3,"#8f969d"],[.5,"#a8aeb4"],[1,"#4b5156"]],
+  stone:  [[0,"#6e6049"],[.4,"#b9a684"],[.6,"#a08f6f"],[1,"#5f5240"]],
+  wall:   [[0,"#eef0f1"],[1,"#d3d8dc"]],
+  floor:  [[0,"#a3a6a8"],[1,"#7e8285"]],
+  wood:   [[0,"#8c5c2e"],[.5,"#b98650"],[1,"#7d5128"]]
+};
+/* Glühfarben (sichtbare Farbe von Stahl) */
+const HEAT = [[20,"#8d97a1"],[400,"#6a4038"],[550,"#7d2418"],[650,"#b2301a"],[750,"#e0521c"],[850,"#ff8a2a"],[950,"#ffbf4a"],[1150,"#ffeaa6"]];
+function heat(T){ if(T <= HEAT[0][0]) return HEAT[0][1]; for(let i=1;i<HEAT.length;i++) if(T <= HEAT[i][0]) return mix(HEAT[i-1][1], HEAT[i][1], (T - HEAT[i-1][0])/(HEAT[i][0] - HEAT[i-1][0])); return HEAT[HEAT.length-1][1]; }
+
+function kit(defs){
+  const C = {}, once = (k, f) => C[k] || (C[k] = f());
+  const L = (n, d) => once(n + d, () => lin(defs, STOPS[n], 0, 0, d === "v" ? 1 : 0, d === "v" ? 0 : 1));
+  const pattern = (k, w, h, kids) => once("p" + k, () => { const id = uid("pt"); defs.appendChild(el("pattern", {id, width:w, height:h, patternUnits:"userSpaceOnUse"}, kids)); return `url(#${id})`; });
+  const filter = (k, kids, box) => once("f" + k, () => { const id = uid("ff"); defs.appendChild(el("filter", Object.assign({id, x:"-40%", y:"-40%", width:"180%", height:"180%"}, box||{}), kids)); return `url(#${id})`; });
+  return {
+    defs,
+    h: n => L(n, "h"),                 // liegendes Teil: Verlauf von oben nach unten
+    v: n => L(n, "v"),                 // stehendes Teil: Verlauf von links nach rechts
+    g: (k, stops, x2, y2) => once("g" + k, () => lin(defs, stops, 0, 0, x2 ?? 0, y2 ?? 1)),
+    r: (k, stops, cx, cy, r) => once("r" + k, () => rad(defs, stops, cx ?? .5, cy ?? .5, r ?? .5)),
+    hot: (T, d) => { const q = Math.round(T/25)*25, b = heat(q); if(q < 380) return L("steel", d);
+      return once("hot" + q + d, () => lin(defs, [[0, mix(b, "#000000", .45)], [.25, mix(b, "#ffffff", .35)], [.45, b], [1, mix(b, "#000000", .5)]], 0, 0, d === "v" ? 1 : 0, d === "v" ? 0 : 1)); },
+    shadow: () => filter("sh", [el("feDropShadow", {dx:2, dy:4, stdDeviation:3, "flood-color":"#000", "flood-opacity":.35})]),
+    blur: s => filter("bl" + s, [el("feGaussianBlur", {stdDeviation:s})]),
+    wood: () => pattern("wood", 240, 46, [el("rect", {width:240, height:46, fill:"#b07c47"}),
+      ...[[6,"#9a6634"],[13,"#c48f57"],[19,"#8e5c2d"],[27,"#c99a63"],[34,"#9f6b39"],[41,"#bd8a54"]].map(([y, c], i) =>
+        el("path", {d:`M0,${y} C60,${y - 3 + i%3} 120,${y + 4 - i%2*3} 180,${y - 1} S240,${y + 2} 240,${y}`, fill:"none", stroke:c, "stroke-width":2.2 + (i%2), opacity:.75}))]),
+    grid: () => pattern("grid", 10, 10, [el("rect", {width:10, height:10, fill:"#fbfbf6"}), el("path", {d:"M10,0 L0,0 L0,10", fill:"none", stroke:"#b9cbe0", "stroke-width":.7})]),
+    brick: () => pattern("brick", 28, 14, [el("rect", {width:28, height:14, fill:"#c79a6c"}), el("path", {d:"M0,0 H28 M0,7 H28 M7,0 V7 M21,7 V14", stroke:"#8d6440", "stroke-width":1.1})]),
+    sand: () => pattern("sand", 12, 12, [el("rect", {width:12, height:12, fill:"#cdb68a"}), ...[[2,3],[7,1],[10,7],[4,9],[8,10]].map(([x, y]) => el("circle", {cx:x, cy:y, r:.9, fill:"#a58d60"}))]),
+    mesh: () => pattern("mesh", 8, 6, [el("rect", {width:8, height:6, fill:"#5f666c"}), el("path", {d:"M0,3 Q2,0 4,3 T8,3", fill:"none", stroke:"#a9b0b6", "stroke-width":1.2})]),
+    powder: () => pattern("powder", 9, 9, [el("rect", {width:9, height:9, fill:"#8a9198"}), ...[[2,2],[6,3],[4,7],[8,8],[1,6]].map(([x, y], i) => el("circle", {cx:x, cy:y, r:1.3, fill:i%2 ? "#c2c8ce" : "#5f666d"}))]),
+    grain: () => pattern("grain", 7, 7, [el("rect", {width:7, height:7, fill:"#a08f6f"}), el("circle", {cx:2, cy:2, r:1.1, fill:"#e6dcc6"}), el("circle", {cx:5.5, cy:5, r:.9, fill:"#5d5141"})])
+  };
+}
+
+/* ---------- Text auf Bildern ---------- */
+function TL(p, x, y, s, o){ o = Object.assign({}, o); const big = o.big; delete o.big;
+  return add(p, "text", Object.assign({x, y, class:big ? "ft-l" : "ft-s", "font-weight":big ? 700 : 600, style:`font-family:var(--sans);fill:${o.fill || "#1d2226"};stroke:rgba(255,255,255,.85);stroke-width:3.2px;paint-order:stroke;stroke-linejoin:round`}, o, {fill:null}), [String(s)]); }
+
+/* ---------- Hintergründe ---------- */
+function hall(g, K, x, y, w, h, o){ o = o || {}; const fy = y + h*(o.floor ?? .78);
+  add(g, "rect", {x, y, width:w, height:h, rx:10, fill:K.h("wall")});
+  add(g, "rect", {x, y:fy, width:w, height:y + h - fy, fill:K.h("floor")});
+  for(let k=1;k<6;k++) add(g, "line", {x1:x + w*k/6 - 20, y1:fy, x2:x + w*k/6 - 40, y2:y + h, stroke:"#6e7275", "stroke-width":.8, opacity:.5});
+  add(g, "rect", {x, y, width:w, height:h, rx:10, fill:"none", stroke:"#9aa3ab", "stroke-width":1}); return fy; }
+function table(g, K, x, y, w, h){ add(g, "rect", {x, y, width:w, height:h, rx:10, fill:K.wood()}); add(g, "rect", {x, y, width:w, height:h, rx:10, fill:K.g("tabl", [[0,"#000",.0],[1,"#000",.28]])}); }
+function paper(g, K, x, y, w, h){ add(g, "rect", {x:x + 3, y:y + 4, width:w, height:h, fill:"#000", opacity:.18, filter:K.blur(3)}); add(g, "rect", {x, y, width:w, height:h, fill:K.grid(), stroke:"#c9d3dc"}); }
+
+/* ---------- Grundkörper ---------- */
+/* liegende Welle/Bolzen, Achse y, von x bis x+l; rechtes Ende als Stirnfläche */
+function shaftH(g, K, o){ const {x, y, l, d} = o, r = d/2, e = Math.max(2.5, d*.16), f = o.fill || K.h("steel");
+  add(g, "path", {d:`M${x + e},${y - r} L${x + l},${y - r} A${e},${r} 0 0 1 ${x + l},${y + r} L${x + e},${y + r} A${e},${r} 0 0 1 ${x + e},${y - r} Z`, fill:f, stroke:o.stroke || "#2f363c", "stroke-width":.8, filter:o.shadow ? K.shadow() : null});
+  add(g, "ellipse", {cx:x + l, cy:y, rx:e, ry:r, fill:o.end || K.r("endS", [[0,"#f3f5f7"],[.7,"#a3adb6"],[1,"#68727b"]], .4, .35, .7), stroke:o.stroke || "#2f363c", "stroke-width":.8});
+  if(o.chamfer) add(g, "ellipse", {cx:x + l, cy:y, rx:e*.75, ry:r*.78, fill:"none", stroke:"#5a646d", "stroke-width":.8});
+}
+/* stehender Zylinder mit Deckfläche (oben sichtbar) */
+function cylV(g, K, o){ const {x, y, w, h} = o, ry = o.ry ?? w*.18;
+  add(g, "path", {d:`M${x},${y} L${x},${y + h} A${w/2},${ry} 0 0 0 ${x + w},${y + h} L${x + w},${y} Z`, fill:o.fill || K.v("steel"), stroke:o.stroke || "#2f363c", "stroke-width":.8, filter:o.shadow ? K.shadow() : null});
+  add(g, "ellipse", {cx:x + w/2, cy:y, rx:w/2, ry, fill:o.top || K.r("topS", [[0,"#ffffff"],[.6,"#c3cbd2"],[1,"#87929b"]], .35, .3, .8), stroke:o.stroke || "#2f363c", "stroke-width":.8});
+  if(o.hole) add(g, "ellipse", {cx:x + w/2, cy:y, rx:o.hole/2, ry:ry*o.hole/w, fill:o.holeFill || "#1d2125"});
+}
+/* Buchse (stehend, mit Bohrung); look: "bronze" | "sinter" | "steel" */
+function bush(g, K, o){ const f = o.look === "bronze" ? K.v("bronze") : o.look === "sinter" ? K.v("sinter") : K.v("steel");
+  cylV(g, K, {x:o.x, y:o.y, w:o.w, h:o.h, fill:f, top:o.look === "bronze" ? K.r("topB", [[0,"#fbe4ad"],[1,"#9b6e2e"]], .35, .3, .8) : o.look === "sinter" ? K.r("topSi", [[0,"#d5d9dd"],[1,"#7a8188"]], .35, .3, .8) : null, hole:o.w*.52, shadow:o.shadow});
+  if(o.look === "sinter" || o.look === "bronze") for(let k=0;k<Math.round(o.w*o.h/40);k++){ const s = (k*97 % 101)/101, t = (k*53 % 89)/89; add(g, "circle", {cx:o.x + 2 + s*(o.w - 4), cy:o.y + 3 + t*(o.h - 2), r:.7, fill:"#2d3135", opacity:.55}); }
+}
+/* Stirnrad von vorn mit Dicke (Seitenwand nach rechts unten) */
+function gear(g, K, o){ const {cx, cy, r, z} = o, ht = o.ht ?? r*.17, th = o.th ?? r*.22, pts = [];
+  for(let i=0;i<z;i++){ const a = i/z*2*Math.PI, s = Math.PI/z; [[a - s*.55, r - ht],[a - s*.28, r],[a + s*.28, r],[a + s*.55, r - ht]].forEach(([b, q]) => pts.push([cx + q*Math.cos(b), cy + q*Math.sin(b)])); }
+  const d = "M" + P(pts).replace(/ /g, " L") + " Z";
+  add(g, "path", {d, transform:`translate(${th*.55},${th*.45})`, fill:o.side || "#3a4148", stroke:"#1d2226", "stroke-width":.8, filter:o.shadow ? K.shadow() : null});
+  add(g, "path", {d, fill:o.fill || K.r("gearF", [[0,"#f6f8fa"],[.55,"#b3bcc4"],[1,"#6a747d"]], .35, .3, .9), stroke:"#2b3238", "stroke-width":.9});
+  if(o.tooth) add(g, "path", {d, fill:"none", stroke:o.tooth, "stroke-width":ht*.9, opacity:.85});
+  add(g, "circle", {cx, cy, r:r*.42, fill:"none", stroke:"#6f7a83", "stroke-width":1});
+  add(g, "circle", {cx, cy, r:r*.2, fill:"#22272b"});
+  add(g, "rect", {x:cx - r*.05, y:cy - r*.26, width:r*.1, height:r*.08, fill:"#22272b"});
+}
+/* Flachmeißel, stehend, Schneide unten bei (x, y); beta = Keilwinkel */
+function chisel(g, K, o){ const {x, y} = o, h = (o.beta ?? 50)*Math.PI/360, L = o.blade ?? 70, w = o.w ?? 26, H = o.h ?? 150;
+  const bx = Math.min(w/2, L*Math.tan(h)), by = y - bx/Math.tan(h);
+  const sh = add(g, "g", {filter:o.shadow ? K.shadow() : null});
+  add(sh, "path", {d:`M${x - w/2},${by} L${x - w/2},${y - H + 12} Q${x - w/2 - 3},${y - H} ${x - w/2 + 4},${y - H - 4} L${x + w/2 - 4},${y - H - 4} Q${x + w/2 + 3},${y - H} ${x + w/2},${y - H + 12} L${x + w/2},${by} Z`, fill:K.v("dark"), stroke:"#1d2226", "stroke-width":.9});
+  for(let k=1;k<4;k++) add(sh, "line", {x1:x - w/2 + w*k/4, y1:by - 4, x2:x - w/2 + w*k/4, y2:y - H + 8, stroke:k === 2 ? "#a8b1b9" : "#3b434a", "stroke-width":k === 2 ? 1.4 : .8, opacity:.7});
+  add(sh, "path", {d:`M${x - w/2},${by} L${x},${y} L${x},${by - 6} Z`, fill:K.g("kL", [[0,"#7d8891"],[1,"#d9e0e6"]], 1, 0), stroke:"#1d2226", "stroke-width":.8});
+  add(sh, "path", {d:`M${x + w/2},${by} L${x},${y} L${x},${by - 6} Z`, fill:K.g("kR", [[0,"#f4f7f9"],[1,"#8d98a1"]], 1, 0), stroke:"#1d2226", "stroke-width":.8});
+  add(sh, "line", {x1:x - w/2, y1:by, x2:x + w/2, y2:by, stroke:"#1d2226", "stroke-width":.8});
+  return {by, bx};
+}
+/* Hammerkopf (seitlich), Bahn unten bei (x, y) */
+function hammer(g, K, o){ const {x, y} = o;
+  add(g, "rect", {x:x + 10, y:y - 40, width:120, height:10, rx:4, fill:K.h("wood"), stroke:"#5a3a1a", "stroke-width":.8});
+  add(g, "path", {d:`M${x - 16},${y} L${x - 18},${y - 52} L${x + 18},${y - 52} L${x + 16},${y} Z`, fill:K.v("dark"), stroke:"#1d2226", filter:K.shadow()});
+  add(g, "rect", {x:x - 18, y:y - 6, width:36, height:6, rx:2, fill:K.v("steel")});
+}
+/* Lupe: Kreis mit Fassung und Verbindungslinien zum Zielpunkt; draw(inner) zeichnet den vergrößerten Inhalt */
+function loupe(g, K, o, draw){ const {cx, cy, r} = o, id = uid("lp");
+  K.defs.appendChild(el("clipPath", {id}, [el("circle", {cx, cy, r})]));
+  if(o.tx != null){ const dx = o.tx - cx, dy = o.ty - cy, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx), b = Math.asin(clamp((o.tr || 8)/d, -1, 1)) + Math.PI/2;
+    [a + b, a - b].forEach(q => add(g, "line", {x1:cx + r*Math.cos(q), y1:cy + r*Math.sin(q), x2:o.tx + (o.tr || 8)*Math.cos(q), y2:o.ty + (o.tr || 8)*Math.sin(q), stroke:"#2b3238", "stroke-width":1, "stroke-dasharray":"4 3", opacity:.7}));
+    add(g, "circle", {cx:o.tx, cy:o.ty, r:o.tr || 8, fill:"none", stroke:"#2b3238", "stroke-width":1.6}); }
+  add(g, "circle", {cx, cy, r:r + 1, fill:o.bg || "#f6f4ef", filter:K.shadow()});
+  const inner = add(g, "g", {"clip-path":`url(#${id})`}); draw(inner);
+  add(g, "circle", {cx, cy, r, fill:K.r("glass", [[0,"#ffffff",.0],[.75,"#ffffff",.0],[1,"#ffffff",.25]], .35, .3, .7)});
+  add(g, "circle", {cx, cy, r:r + 3, fill:"none", stroke:"#20262b", "stroke-width":6});
+  add(g, "circle", {cx, cy, r:r + 3, fill:"none", stroke:"#8c969f", "stroke-width":1.4});
+  if(o.label) TL(g, cx, cy + r + 22, o.label, {"text-anchor":"middle"});
+  return inner;
+}
+/* Kammerofen (Härteofen/Anlassofen): Gehäuse, Ausmauerung, Heizwendeln, Hubtür, Anzeige */
+function furnace(g, K, o){ const {x, y, w, h} = o, T = o.T ?? 20, k = clamp((T - 250)/800, 0, 1), ox = x + 10, oy = y + 26, ow = w - 20, oh = h - 52;
+  add(g, "rect", {x, y, width:w, height:h, rx:5, fill:K.v("grey"), stroke:"#2b3238", filter:K.shadow()});
+  add(g, "rect", {x:ox - 3, y:oy - 3, width:ow + 6, height:oh + 6, rx:3, fill:"#2b3036"});
+  add(g, "rect", {x:ox, y:oy, width:ow, height:oh, fill:K.brick()});
+  add(g, "rect", {x:ox, y:oy, width:ow, height:oh, fill:"#1b0d05", opacity:.55*(1 - k)});
+  if(k > 0) add(g, "rect", {x:ox, y:oy, width:ow, height:oh, fill:K.r("glow", [[0,"#fff3c0"],[.45,"#ff9a2e"],[1,"#c2370e"]], .5, .55, .7), opacity:.25 + .7*k});
+  const coil = c => add(g, "path", {d:c, fill:"none", stroke:mix("#5a3b2a", "#ffcf6a", k), "stroke-width":2.2});
+  let d = `M${ox + 4},${oy + oh - 6}`; for(let i=0;i<(ow - 8)/6;i++) d += ` l3,-5 l3,5`; coil(d);
+  o.inside && o.inside(g, {ox, oy, ow, oh});
+  const dh = (oh + 8)*(1 - (o.door ?? 1));   /* Hubtür: door 0 = zu, 1 = offen */
+  if(dh > 1){ add(g, "rect", {x:ox - 4, y:oy - 4, width:ow + 8, height:dh, fill:K.v("dark"), stroke:"#1d2226"}); add(g, "rect", {x:ox + ow/2 - 12, y:oy - 4 + dh - 8, width:24, height:4, rx:2, fill:"#c9d1d8"}); }
+  add(g, "rect", {x:x + w - 46, y:y + h - 22, width:38, height:16, rx:2, fill:"#0d1a10", stroke:"#3c4248"});
+  add(g, "text", {x:x + w - 27, y:y + h - 9.5, "text-anchor":"middle", class:"ft-d", style:"font-family:var(--mono);fill:#59f28a"}, [String(Math.round(T))]);
+  add(g, "circle", {cx:x + 12, cy:y + h - 14, r:4, fill:k > .05 ? "#ff5b3a" : "#5b2b24"});
+  if(o.label) TL(g, x + w/2, y + 17, o.label, {"text-anchor":"middle"});
+}
+/* Abschreckbecken im Anschnitt (vordere Wand weggeschnitten); medium "w" Wasser, "o" Öl */
+function basin(g, K, o){ const {x, y, w, h} = o, lv = y + h*.3, liq = o.medium === "o" ? [[0,"#e8b54a",.9],[1,"#8c5a10",.95]] : [[0,"#9fd8f5",.85],[1,"#2a76ad",.92]];
+  add(g, "rect", {x, y, width:w, height:h, rx:3, fill:K.v("dark"), stroke:"#1d2226", filter:K.shadow()});
+  add(g, "rect", {x:x + 6, y:y + 6, width:w - 12, height:h - 12, fill:"#2c3238"});
+  add(g, "rect", {x:x + 6, y:lv, width:w - 12, height:y + h - 6 - lv, fill:K.g("liq" + (o.medium || "w"), liq)});
+  let d = `M${x + 6},${lv}`; for(let xx = x + 6; xx < x + w - 6; xx += 10) d += ` q2.5,-2 5,0 t5,0`; add(g, "path", {d, fill:"none", stroke:"#ffffff", "stroke-width":1, opacity:.7});
+  o.inside && o.inside(g, {lv});
+  if(o.steam > 0) for(let i=0;i<6;i++){ const ph = ((o.t || 0)*.6 + i/6) % 1; add(g, "ellipse", {cx:x + 18 + i*(w - 36)/5 + 6*Math.sin(ph*6 + i), cy:lv - 6 - ph*44, rx:10 + ph*14, ry:6 + ph*8, fill:"#ffffff", opacity:o.steam*(1 - ph)*.75, filter:K.blur(3)}); }
+  if(o.label) TL(g, x + w/2, y - 6, o.label, {"text-anchor":"middle"});
+}
+/* Plasma-Nitrierofen: grüne Kesselwand mit rundem Sichtfenster (Vorbild: Video der Lehrkraft) */
+function plasmaWindow(g, K, o){ const {cx, cy, r} = o, on = o.on ?? 1;
+  add(g, "circle", {cx, cy, r:r + 22, fill:K.r("flange", [[0,"#4d8a68"],[1,"#1f4a34"]], .4, .35, .8), stroke:"#163626", filter:K.shadow()});
+  for(let i=0;i<8;i++){ const a = i/8*2*Math.PI + .39, bx = cx + (r + 12)*Math.cos(a), by = cy + (r + 12)*Math.sin(a);
+    add(g, "polygon", {points:P([0,1,2,3,4,5].map(j => [bx + 5*Math.cos(j*Math.PI/3), by + 5*Math.sin(j*Math.PI/3)])), fill:K.r("bolt", [[0,"#e9edf0"],[1,"#6d7780"]], .35, .3, .8), stroke:"#2b3238", "stroke-width":.6}); }
+  add(g, "circle", {cx, cy, r:r + 2, fill:"#1b1f23"});
+  add(g, "circle", {cx, cy, r, fill:K.r("plasmaBg", [[0,"#3a1250"],[1,"#0c0612"]], .5, .5, .7)});
+  const id = uid("pw"); K.defs.appendChild(el("clipPath", {id}, [el("circle", {cx, cy, r})]));
+  const inner = add(g, "g", {"clip-path":`url(#${id})`});
+  o.inside && o.inside(inner, on);
+  add(g, "circle", {cx, cy, r, fill:K.r("glassP", [[0,"#ffffff",.12],[.6,"#ffffff",0],[1,"#ffffff",.2]], .3, .25, .8)});
+  if(o.label) TL(g, cx, cy + r + 40, o.label, {"text-anchor":"middle"});
+}
+/* Bauteil im Plasma (violetter Glimmsaum) */
+function plasmaPart(g, K, d, on){ add(g, "path", {d, fill:"#c27cf2", opacity:.8*on, filter:K.blur(4)}); add(g, "path", {d, fill:K.g("ppart", [[0,"#8a5aa8"],[.5,"#e3c8f6"],[1,"#6d3f8c"]], 1, 0), stroke:"#f2dcff", "stroke-width":1.2*on}); }
+/* Gleichrichter mit Anzeige */
+function rectifier(g, K, o){ const {x, y} = o;
+  add(g, "rect", {x, y, width:96, height:72, rx:5, fill:K.v("grey"), stroke:"#2b3238", filter:K.shadow()});
+  add(g, "rect", {x:x + 8, y:y + 8, width:80, height:34, rx:2, fill:"#0d1a10", stroke:"#3c4248"});
+  add(g, "text", {x:x + 48, y:y + 23, "text-anchor":"middle", class:"ft-d", style:"font-family:var(--mono);fill:#59f28a"}, [o.l1 || ""]);
+  add(g, "text", {x:x + 48, y:y + 38, "text-anchor":"middle", class:"ft-d", style:"font-family:var(--mono);fill:#59f28a"}, [o.l2 || ""]);
+  add(g, "circle", {cx:x + 20, cy:y + 56, r:7, fill:"#c8312a", stroke:"#5b1410"}); add(g, "circle", {cx:x + 76, cy:y + 56, r:7, fill:"#22272b", stroke:"#000"});
+  add(g, "text", {x:x + 20, y:y + 61, "text-anchor":"middle", class:"ft-s", "font-weight":700, style:"fill:#fff"}, [o.rev ? "−" : "+"]); add(g, "text", {x:x + 76, y:y + 61, "text-anchor":"middle", class:"ft-s", "font-weight":700, style:"fill:#fff"}, [o.rev ? "+" : "−"]);
+  add(g, "circle", {cx:x + 48, cy:y + 56, r:6, fill:o.on ? "#59f28a" : "#24412d"});
+  return {plus:[x + 20, y + 63], minus:[x + 76, y + 63]};
+}
+/* Kabel (Bogen) */
+function cable(g, a, b, col, sag){ add(g, "path", {d:`M${a[0]},${a[1]} C${a[0]},${a[1] + (sag ?? 30)} ${b[0]},${b[1] - (sag ?? 30)} ${b[0]},${b[1]}`, fill:"none", stroke:col, "stroke-width":3.2, "stroke-linecap":"round"}); }
+/* Spiralbohrer liegend (für Werkzeugbilder) */
+function drill(g, K, o){ const {x, y, l, d} = o, r = d/2, fl = l*.62;
+  shaftH(g, K, {x:x + fl, y, l:l - fl, d});
+  add(g, "rect", {x, y:y - r, width:fl, height:d, fill:K.h("steel")});
+  for(let s=x + 4; s<x + fl - 4; s += d*1.1) add(g, "path", {d:`M${s},${y + r} Q${s + d*.45},${y} ${s + d*.9},${y - r}`, fill:"none", stroke:"#3a4249", "stroke-width":2.2});
+  add(g, "path", {d:`M${x},${y - r} L${x - r*1.1},${y} L${x},${y + r} Z`, fill:K.h("steel"), stroke:"#2f363c", "stroke-width":.8});
+}
+/* Scheibenfräser bzw. Kreissägeblatt von vorn */
+function cutter(g, K, o){ const {cx, cy, r, z} = o, pts = [];
+  for(let i=0;i<z;i++){ const a = i/z*2*Math.PI + (o.rot || 0), s = 2*Math.PI/z; pts.push([cx + r*.86*Math.cos(a), cy + r*.86*Math.sin(a)], [cx + r*Math.cos(a + s*.25), cy + r*Math.sin(a + s*.25)], [cx + r*.86*Math.cos(a + s*.55), cy + r*.86*Math.sin(a + s*.55)]); }
+  add(g, "polygon", {points:P(pts), fill:K.r("cut", [[0,"#f4f7f9"],[.6,"#aeb8c0"],[1,"#5f6a73"]], .35, .3, .9), stroke:"#2b3238", "stroke-width":.8, filter:o.shadow ? K.shadow() : null});
+  add(g, "circle", {cx, cy, r:r*.32, fill:"none", stroke:"#6f7a83"}); add(g, "circle", {cx, cy, r:r*.16, fill:"#22272b"});
+}
+/* Schleifscheibe von vorn (Korn sichtbar) */
+function wheel(g, K, o){ const {cx, cy, r} = o;
+  add(g, "circle", {cx, cy, r, fill:K.grain(), stroke:"#4d4232", "stroke-width":1.2, filter:o.shadow ? K.shadow() : null});
+  add(g, "circle", {cx, cy, r, fill:K.r("whl", [[0,"#ffffff",.25],[1,"#000000",.25]], .35, .3, .9)});
+  add(g, "circle", {cx, cy, r:r*.3, fill:K.v("steel"), stroke:"#2b3238"}); add(g, "circle", {cx, cy, r:r*.12, fill:"#22272b"});
+}
+/* Honahle (stehend) mit Honleisten; rot = Drehwinkel (0…1) für die Lage der Leisten */
+function honTool(g, K, o){ const {x, y, w, h} = o, rot = o.rot || 0;
+  add(g, "rect", {x:x + w/2 - 5, y:o.top ?? y - 120, width:10, height:(y - (o.top ?? y - 120)), fill:K.v("steel"), stroke:"#2f363c", "stroke-width":.8});
+  add(g, "rect", {x:x + 4, y, width:w - 8, height:h, rx:3, fill:K.v("dark"), stroke:"#1d2226"});
+  for(let i=0;i<4;i++){ const a = (i/4 + rot)*2*Math.PI, s = Math.sin(a), c = Math.cos(a); if(c < -.15) continue;
+    const sx = x + w/2 + s*(w/2 - 4) - 5; add(g, "rect", {x:sx, y:y + 6, width:10, height:h - 12, rx:2, fill:K.grain(), stroke:"#4d4232", "stroke-width":.7, opacity:.55 + .45*c}); }
+}
+/* Quader schräg von vorn: Vorderseite (x, y, w, h), Tiefe d nach rechts oben */
+function box3(g, K, o){ const {x, y, w, h} = o, d = o.d ?? 14, e = d*.7;
+  add(g, "polygon", {points:P([[x, y],[x + d, y - e],[x + w + d, y - e],[x + w, y]]), fill:o.top || K.g("b3t", [[0,"#e9edf0"],[1,"#b7c0c7"]], 1, 0), stroke:"#2f363c", "stroke-width":.8});
+  add(g, "polygon", {points:P([[x + w, y],[x + w + d, y - e],[x + w + d, y + h - e],[x + w, y + h]]), fill:o.side || "#5d666e", stroke:"#2f363c", "stroke-width":.8});
+  add(g, "rect", {x, y, width:w, height:h, fill:o.front || K.h("steel"), stroke:"#2f363c", "stroke-width":.8, filter:o.shadow ? K.shadow() : null});
+}
+/* Sechskantschraube liegend, Kopf links bei (x, y) */
+function screw(g, K, o){ const {x, y, l, d} = o, f = o.fill || K.h("steel");
+  add(g, "rect", {x, y:y - d*.85, width:d*.65, height:d*1.7, rx:1.5, fill:f, stroke:"#2f363c", "stroke-width":.8});
+  add(g, "line", {x1:x, x2:x + d*.65, y1:y - d*.3, y2:y - d*.3, stroke:"#2f363c", "stroke-width":.6}); add(g, "line", {x1:x, x2:x + d*.65, y1:y + d*.3, y2:y + d*.3, stroke:"#2f363c", "stroke-width":.6});
+  add(g, "rect", {x:x + d*.65, y:y - d/2, width:l, height:d, fill:f, stroke:"#2f363c", "stroke-width":.8});
+  for(let s=x + d*.65 + l*.35; s<x + d*.65 + l - 1; s += d*.28) add(g, "line", {x1:s, y1:y - d/2, x2:s + d*.14, y2:y + d/2, stroke:"#3a4249", "stroke-width":.8});
+}
+window.FT = {box3, screw, kit, TL, hall, table, paper, shaftH, cylV, bush, gear, chisel, hammer, loupe, furnace, basin, plasmaWindow, plasmaPart, rectifier, cable, drill, cutter, wheel, honTool, heat, mix, P, STOPS};
+})();
+
+/* ============ Grafiken und Simulationen LE 2.1 Einführung Fertigungstechnik (v2.0, 04.12.2026) ============
+   v2.0 (Lehrkraft, 04.12.2026: „Die Grafiken und Simulationen sind so erbärmlich … rudimentär!“): alle Bilder als plastische Szenen mit
+   lib_bild_ft.js (window.FT), Stil wie die Videos der Lehrkraft (Holztisch, Werkhalle, Glut, Plasma-Sichtfenster, Karopapier).
+   Teilchenmodell, Pulverkörner, Ionen und Schichten erscheinen in einer Lupe neben der realen Szene.
+   Simulationen: Hauptgruppen-Labor, Sinteranlage, Galvanikanlage (Faraday, d ∼ J·t), Härterei (Härten/Vergüten/Nitrieren),
+   Hon- und Läppstation (tan(α/2) = v_a/v_u), Schneidkeil-Labor (Kräfteparallelogramm, 1 mm ≙ 10 N). Alle Bauteile und Zahlen eigen. */
+(function(){
+"use strict";
+const {el, svgRoot, anim, arrowDefs} = LM.G;
 const $ = E.$;
 window.LM_FIG = window.LM_FIG || {};
 const FIG = window.LM_FIG;
 const add = (p, tag, a, k) => p.appendChild(el(tag, a, k));
 const T = (p, x, y, s, o) => { o = Object.assign({}, o); const c = o.cls || "lbl-s"; delete o.cls; return add(p, "text", Object.assign({x, y, class:c}, o), [String(s)]); };
-/* Text mit Index, z. B. TS(g, x, y, "F", "Z") → F_Z */
-const TS = (p, x, y, b, sub, o) => { o = Object.assign({}, o); const c = o.cls || "lbl"; delete o.cls;
-  return add(p, "text", Object.assign({x, y, class:c}, o), [b, el("tspan", {dy:5, "font-size":"75%"}, [sub]), el("tspan", {dy:-5}, [""])]); };
+const TL = FT.TL, P = FT.P, mix = FT.mix;
+/* farbiger Text (Style schlägt die CSS-Regel svg.gfx text) */
+const TC = (p, x, y, s, col, o) => add(p, "text", Object.assign({x, y, class:"ft-l", "font-weight":700, style:`fill:${col}`}, o||{}), [String(s)]);
+const TS = (p, x, y, b, sub, col, o) => add(p, "text", Object.assign({x, y, class:"ft-l", "font-weight":700, style:`fill:${col}`}, o||{}), [b, el("tspan", {dy:5, "font-size":"75%"}, [sub]), el("tspan", {dy:-5}, [""])]);
 const fz = (x, d=0) => x.toFixed(d).replace(".", ",").replace("-", "−");
 const fN = x => Math.round(x).toLocaleString("de-DE");
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const ease = t => t < .5 ? 2*t*t : 1 - 2*(1-t)*(1-t);
 const lerp = (a, b, t) => a + (b - a)*t;
-const big = r => { r.svg.classList.add("big"); return r; };
-const root = (host, w, h, label) => big(svgRoot(host, w, h, label));
+const root = (host, w, h, label) => { const r = svgRoot(host, w, h, label); r.svg.classList.add("big"); r.K = FT.kit(r.defs); return r; };
 const segs = (id, list, cur) => `<div class="segbtns" id="${id}">${list.map(([k,l])=>`<button type="button" data-v="${k}" aria-pressed="${String(k)===String(cur)}">${l}</button>`).join("")}</div>`;
 const press = (box, v) => box.querySelectorAll("[data-v]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v===String(v))));
 const onSeg = (box, fn) => box.addEventListener("click", e => { const b = e.target.closest("[data-v]"); if(b){ press(box, b.dataset.v); fn(b.dataset.v); } });
-/* reproduzierbarer Zufall (gleiche Bilder bei jedem Öffnen) */
 const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-const hex = c => [parseInt(c.slice(1,3),16), parseInt(c.slice(3,5),16), parseInt(c.slice(5,7),16)];
-const mix = (a, b, t) => { const A = hex(a), B = hex(b); return "#" + A.map((v,i)=>Math.round(lerp(v, B[i], clamp(t,0,1))).toString(16).padStart(2,"0")).join(""); };
-const STEEL = [[0,"#5b6670"],[.18,"#c9d1d8"],[.35,"#f1f4f6"],[.55,"#a9b4bd"],[.8,"#6f7b85"],[1,"#47515a"]];
-const CHROME = [[0,"#6c7680"],[.15,"#e9eef2"],[.3,"#ffffff"],[.5,"#b9c3cb"],[.75,"#8a959e"],[1,"#59636c"]];
-const BRONZE = [[0,"#6b4a1c"],[.25,"#c8984f"],[.45,"#f0cf8e"],[.7,"#a87a36"],[1,"#5a3d14"]];
-const CAST = [[0,"#4a4f55"],[.3,"#7d848b"],[.6,"#666d74"],[1,"#3d4247"]];
-const OIL = [[0,"#f3c96a",.85],[1,"#c98d1e",.9]];
-const WATER = [[0,"#8fd0f2",.75],[1,"#2c7fb8",.85]];
 const arrowLine = (p, x1, y1, x2, y2, col, w, mk) => add(p, "line", {x1, y1, x2, y2, stroke:col, "stroke-width":w||2, "marker-end":mk});
-/* Pin mit Nummer (Problemgrafik) */
-const pin = (p, x, y, n) => { add(p, "circle", {cx:x, cy:y, r:11, fill:"var(--surface)", stroke:"var(--blue)", "stroke-width":2}); T(p, x, y+5, String(n), {"text-anchor":"middle", "font-size":14, "font-weight":700, fill:"var(--blue)"}); };
-const lead = (p, x1, y1, x2, y2) => add(p, "line", {x1, y1, x2, y2, stroke:"var(--blue)", "stroke-width":1.4});
+let clipN = 0;
+const clipRect = (K, x, y, w, h) => { const id = "fc" + (++clipN) + "_" + Math.floor(Math.random()*1e6); K.defs.appendChild(el("clipPath", {id}, [el("rect", {x, y, width:w, height:h})])); return `url(#${id})`; };
 
 /* =====================================================================
-   Teilchenmodell (Hauptgruppen-Labor und kleine Symbole)
+   Teilchenmodell (Lupe im Hauptgruppen-Labor, Übersichtsbild)
    ===================================================================== */
 const C_STEEL = "#9aa3ad", C_MELT = "#f08a24", C_CHIP = "#c9a25a", C_COAT = "#2f86c4", C_HARD = "#34465a", C_JOIN = "#e07b00";
-/* Modus → {P:[{ax,ay,bx,by,ca,cb,d}], B:[[p,q,on0,on1,col]], ex(g,t), info} */
 function hgModel(m){
   const R = rng(7 + m.length), GX = i => 120 + i*20, GY = j => 140 + j*20;
-  const P = [], B = [], idx = {};
-  const put = (i, j, o) => { idx[i+","+j] = P.length; P.push(Object.assign({ax:GX(i), ay:GY(j), bx:GX(i), by:GY(j), ca:C_STEEL, cb:C_STEEL, d:0}, o)); };
+  const P0 = [], B = [], idx = {};
+  const put = (i, j, o) => { idx[i+","+j] = P0.length; P0.push(Object.assign({ax:GX(i), ay:GY(j), bx:GX(i), by:GY(j), ca:C_STEEL, cb:C_STEEL, d:0}, o)); };
   const nb = (on0, on1, col, filt) => { for(let j=0;j<5;j++) for(let i=0;i<10;i++){ const a = idx[i+","+j]; if(a==null) continue;
       [[i+1,j],[i,j+1]].forEach(([u,v]) => { const b = idx[u+","+v]; if(b==null) return; const r = filt ? filt(i,j,u,v) : [on0, on1, col]; if(r) B.push([a, b, r[0], r[1], r[2]]); }); } };
-  let ex = () => {}, info;
-  if(m === "ur"){
-    for(let j=0;j<5;j++) for(let i=0;i<10;i++) put(i, j, {ax:195 + R()*30, ay:20 + R()*70, ca:C_MELT, d:.45*(1 - j/4) + R()*.05});
-    nb(false, true);
-    ex = (g, t) => {
-      add(g, "path", {d:"M100,124 L112,124 L112,226 L308,226 L308,124 L320,124 L320,238 L100,238 Z", fill:"#c8b28a", stroke:"#8a744c", "stroke-width":1});
-      T(g, 210, 256, "Form (z. B. Sandform)", {"text-anchor":"middle"});
-      if(t < .75) add(g, "path", {d:"M196,6 L224,6 L216,30 L204,30 Z", fill:"#5b6670"});
-    };
-    info = ["Urformen", "geschaffen", "geschaffen", "Gießen, Spritzgießen, 3D-Druck, Sintern"];
-  } else if(m === "um"){
-    const Rr = 150;
-    for(let j=0;j<5;j++) for(let i=0;i<10;i++){ const u = GX(i) - 210, v = GY(j) - 180, th = u/Rr, rho = Rr + v;
-      put(i, j, {bx:210 + rho*Math.sin(th), by:180 - Rr + rho*Math.cos(th)}); }
-    nb(true, true);
-    ex = (g, t) => { const e = ease(t);
-      const pts = []; for(let u=-104; u<=104; u+=8){ const th = u/Rr, rho = Rr + 50; pts.push([210 + rho*Math.sin(th), 180 - Rr + rho*Math.cos(th)]); }
-      add(g, "path", {d:"M" + pts.map(q=>q.map(z=>z.toFixed(1)).join(",")).join(" L") + ` L${pts[pts.length-1][0].toFixed(1)},262 L${pts[0][0].toFixed(1)},262 Z`, fill:"#7d868f", opacity:.35 + .5*e});
-      add(g, "rect", {x:196, y:lerp(40, 124, e), width:28, height:60, rx:3, fill:"#5b6670"});
-      T(g, 232, lerp(60, 140, e) - 40, "Stempel", {});
-      T(g, 210, 276, "Gesenk", {"text-anchor":"middle"});
-    };
-    info = ["Umformen", "geändert", "beibehalten", "Biegen, Walzen, Schmieden, Strangpressen"];
-  } else if(m === "tr"){
-    const cut = (i, j) => (j === 0 && i >= 3);
-    for(let j=0;j<5;j++) for(let i=0;i<10;i++){ const c = cut(i, j);
-      put(i, j, c ? {bx:GX(i) + 30 + R()*50, by:40 + R()*40, cb:C_CHIP, d:clamp((330 - GX(i))/180, 0, 1)*.5} : {}); }
+  let info;
+  if(m === "ur"){ for(let j=0;j<5;j++) for(let i=0;i<10;i++) put(i, j, {ax:195 + R()*30, ay:40 + R()*60, ca:C_MELT, d:.45*(1 - j/4) + R()*.05}); nb(false, true);
+    info = ["Urformen", "geschaffen", "geschaffen", "Gießen, Spritzgießen, 3D-Druck, Sintern"]; }
+  else if(m === "um"){ const Rr = 150; for(let j=0;j<5;j++) for(let i=0;i<10;i++){ const u = GX(i) - 210, v = GY(j) - 180, th = u/Rr, rho = Rr + v; put(i, j, {bx:210 + rho*Math.sin(th), by:180 - Rr + rho*Math.cos(th)}); } nb(true, true);
+    info = ["Umformen", "geändert", "beibehalten", "Biegen, Walzen, Schmieden, Strangpressen"]; }
+  else if(m === "tr"){ const cut = (i, j) => (j === 0 && i >= 3); for(let j=0;j<5;j++) for(let i=0;i<10;i++){ const c = cut(i, j); put(i, j, c ? {bx:GX(i) + 30 + R()*50, by:60 + R()*30, cb:C_CHIP, d:clamp((330 - GX(i))/180, 0, 1)*.5} : {}); }
     nb(null, null, null, (i, j, u, v) => (cut(i,j) || cut(u,v)) ? [true, false] : [true, true]);
-    ex = (g, t) => { const cx = lerp(345, 150, t), cy = 112, r = 26;
-      const teeth = []; for(let k=0;k<10;k++){ const a = k/10*2*Math.PI + t*12, a2 = a + .32; teeth.push(`M${cx + r*Math.cos(a)},${cy + r*Math.sin(a)} L${cx + (r+7)*Math.cos(a+.12)},${cy + (r+7)*Math.sin(a+.12)} L${cx + r*Math.cos(a2)},${cy + r*Math.sin(a2)}`); }
-      add(g, "path", {d:teeth.join(" "), fill:"#6f7b85", stroke:"#47515a"});
-      add(g, "circle", {cx, cy, r, fill:"#8d97a1", stroke:"#47515a", "stroke-width":1.5}); add(g, "circle", {cx, cy, r:6, fill:"#47515a"});
-      T(g, cx, cy - 40, "Fräser", {"text-anchor":"middle"});
-    };
-    info = ["Trennen", "geändert", "verkleinert", "Bohren, Drehen, Fräsen, Sägen, Schleifen, Honen"];
-  } else if(m === "fu"){
-    for(let j=0;j<5;j++) for(let i=0;i<10;i++) put(i, j, {ax:GX(i) + (i < 5 ? -34 : 34)});
-    nb(null, null, null, (i, j, u, v) => (i === 4 && u === 5) ? [false, true, C_JOIN] : [true, true]);
-    ex = (g, t) => { if(t > .85) T(g, 210, 252, "Fügestelle (z. B. Schweißnaht)", {"text-anchor":"middle", fill:C_JOIN}); };
-    info = ["Fügen", "geändert", "vergrößert", "Schrauben, Schweißen, Nieten, Einpressen"];
-  } else if(m === "be"){
-    for(let j=0;j<5;j++) for(let i=0;i<10;i++) put(i, j, {});
+    info = ["Trennen", "geändert", "verkleinert", "Bohren, Drehen, Fräsen, Sägen, Schleifen, Honen"]; }
+  else if(m === "fu"){ for(let j=0;j<5;j++) for(let i=0;i<10;i++) put(i, j, {ax:GX(i) + (i < 5 ? -34 : 34)}); nb(null, null, null, (i, j, u, v) => (i === 4 && u === 5) ? [false, true, C_JOIN] : [true, true]);
+    info = ["Fügen", "geändert", "vergrößert", "Schrauben, Schweißen, Nieten, Einpressen"]; }
+  else if(m === "be"){ for(let j=0;j<5;j++) for(let i=0;i<10;i++) put(i, j, {});
     const L = []; for(let i=-1;i<=10;i++) L.push([i, -1]); for(let j=0;j<5;j++){ L.push([-1, j]); L.push([10, j]); }
-    L.forEach(([i, j]) => put(i, j, {ax:100 + R()*220, ay:18 + R()*60, ca:C_COAT, cb:C_COAT, d:R()*.4}));
+    L.forEach(([i, j]) => put(i, j, {ax:100 + R()*220, ay:40 + R()*50, ca:C_COAT, cb:C_COAT, d:R()*.4}));
     for(let j=-1;j<5;j++) for(let i=-1;i<=10;i++){ const a = idx[i+","+j]; if(a==null) continue;
       [[i+1,j],[i,j+1]].forEach(([u,v]) => { const b = idx[u+","+v]; if(b==null) return; const layer = j < 0 || i < 0 || i > 9 || v < 0 || u < 0 || u > 9; B.push([a, b, !layer, true, layer ? C_COAT : null]); }); }
-    ex = (g, t) => { if(t < .9) add(g, "rect", {x:96, y:10, width:228, height:76, rx:8, fill:C_COAT, opacity:.10*(1-t)}); T(g, 210, 252, "Schicht aus formlosem Stoff", {"text-anchor":"middle", fill:C_COAT, opacity:t > .8 ? 1 : 0}); };
-    info = ["Beschichten", "geändert", "vergrößert", "Lackieren, Pulverbeschichten, Galvanisieren"];
-  } else {
-    for(let j=0;j<5;j++) for(let i=0;i<10;i++) put(i, j, {cb:C_HARD});
-    nb(true, true);
-    ex = (g, t) => { const heat = clamp(Math.sin(clamp((t - .05)/.5, 0, 1)*Math.PI), 0, 1), q = t > .55 && t < .8 ? 1 : 0;
-      add(g, "rect", {x:100, y:120, width:220, height:120, rx:12, fill:"#ff6a00", opacity:.35*heat});
-      if(q) for(let k=0;k<9;k++) add(g, "circle", {cx:110 + k*25, cy:236 - ((t*900 + k*37) % 110), r:4, fill:"none", stroke:"#2c7fb8"});
-      T(g, 210, 256, t < .55 ? "erwärmen …" : t < .8 ? "abschrecken …" : "gleiche Form, anderer Werkstoffzustand", {"text-anchor":"middle"});
-    };
-    info = ["Stoffeigenschaft ändern", "beibehalten", "beibehalten, verkleinert oder vergrößert", "Härten, Vergüten, Nitrieren, Glühen"];
-  }
-  return {P, B, ex, info};
+    info = ["Beschichten", "geändert", "vergrößert", "Lackieren, Pulverbeschichten, Galvanisieren"]; }
+  else { for(let j=0;j<5;j++) for(let i=0;i<10;i++) put(i, j, {cb:C_HARD}); nb(true, true);
+    info = ["Stoffeigenschaft ändern", "beibehalten", "beibehalten, verkleinert oder vergrößert", "Härten, Vergüten, Nitrieren, Glühen"]; }
+  return {P:P0, B, info};
 }
-/* größtes zusammenhängendes Teil (Union-Find über die sichtbaren Bindungen) */
 function biggest(n, bonds){
   const p = [...Array(n).keys()], f = x => p[x] === x ? x : (p[x] = f(p[x]));
   bonds.forEach(([a, b]) => { p[f(a)] = f(b); });
   if(!bonds.length) return 0;
-  const c = {}; bonds.forEach(([a]) => { const r = f(a); c[r] = 1; });
+  const c = {}; bonds.forEach(([a]) => { c[f(a)] = 1; });
   const cnt = {}; for(let i=0;i<n;i++){ const r = f(i); if(c[r]) cnt[r] = (cnt[r]||0) + 1; }
   return Math.max(0, ...Object.values(cnt));
 }
 function drawModel(g, M, t){
-  g.replaceChildren(); M.ex(g, t);
   const pos = M.P.map(q => { const lt = clamp((t - q.d)/.5, 0, 1), e = ease(lt); return [lerp(q.ax, q.bx, e), lerp(q.ay, q.by, e), lt]; });
   const vis = M.B.filter(([a, b, o0, o1]) => o0 && o1 ? true : o0 ? t < .35 : o1 ? t > .85 : false);
-  vis.forEach(([a, b, , , col]) => add(g, "line", {x1:pos[a][0], y1:pos[a][1], x2:pos[b][0], y2:pos[b][1], stroke:col || "var(--muted)", "stroke-width":col ? 3 : 2}));
-  M.P.forEach((q, i) => add(g, "circle", {cx:pos[i][0], cy:pos[i][1], r:7, fill:mix(q.ca, q.cb, pos[i][2]), stroke:"#3d454d", "stroke-width":.8}));
+  vis.forEach(([a, b, , , col]) => add(g, "line", {x1:pos[a][0], y1:pos[a][1], x2:pos[b][0], y2:pos[b][1], stroke:col || "#56616b", "stroke-width":col ? 3.4 : 2.4}));
+  M.P.forEach((q, i) => add(g, "circle", {cx:pos[i][0], cy:pos[i][1], r:7.5, fill:mix(q.ca, q.cb, pos[i][2]), stroke:"#3d454d", "stroke-width":.8}));
   return biggest(M.P.length, vis);
 }
+
+/* =====================================================================
+   Station 1: reale Szenen der sechs Hauptgruppen (t = 0 … 1), Bildfläche 420 × 290
+   ===================================================================== */
+let NOLAB = false;   // Vorschaubilder (le-hg): Szenen ohne Beschriftung, sonst zu kleine Schrift
+const TLs = (...a) => NOLAB ? null : TL(...a);
+const SC = {};
+SC.ur = (g, K, t) => {   /* Gießen: Pfanne kippt, Schmelze läuft in die Sandform */
+  const fy = 150, cav = [96, 196, 214, 222], fill = clamp((t - .12)/.6, 0, 1), cool = clamp((t - .8)/.2, 0, 1);
+  add(g, "rect", {x:60, y:fy, width:200, height:46, fill:K.sand(), stroke:"#4a3c22", "stroke-width":1.2});
+  add(g, "rect", {x:60, y:fy + 46, width:200, height:46, fill:K.sand(), stroke:"#4a3c22", "stroke-width":1.2});
+  [fy, fy + 46].forEach(y => add(g, "rect", {x:54, y, width:212, height:46, fill:"none", stroke:"#3a4148", "stroke-width":6}));
+  add(g, "rect", {x:cav[0], y:cav[1], width:cav[2] - cav[0], height:cav[3] - cav[1], fill:"#3b2f1d"});
+  add(g, "rect", {x:226, y:fy, width:12, height:cav[3] - fy, fill:"#3b2f1d"});
+  const hot = mix("#ffd35a", "#8a8f94", cool), lvl = cav[3] - (cav[3] - cav[1])*fill, sp = lerp(cav[3], fy + 4, clamp(fill*1.1, 0, 1));
+  if(fill > 0){ add(g, "rect", {x:cav[0], y:lvl, width:cav[2] - cav[0], height:cav[3] - lvl, fill:hot}); add(g, "rect", {x:226, y:sp, width:12, height:Math.max(0, cav[3] - sp), fill:hot});
+    if(cool < 1) add(g, "rect", {x:96, y:lvl - 3, width:142, height:7, fill:"#ffb02e", opacity:.5*(1 - cool), filter:K.blur(3)}); }
+  const a = -38*clamp(t/.15, 0, 1)*(t < .75 ? 1 : clamp((1 - t)/.25, 0, 1)), lip = [252, 96];
+  const ld = add(g, "g", {transform:`rotate(${a} ${lip[0]} ${lip[1]})`});
+  add(ld, "path", {d:"M252,96 L262,86 L330,86 L322,140 Q318,150 306,150 L280,150 Q268,150 266,140 Z", fill:K.v("dark"), stroke:"#1d2226", filter:K.shadow()});
+  add(ld, "ellipse", {cx:296, cy:88, rx:34, ry:5, fill:t < .8 ? "#ffcf4a" : "#5a5f64"});
+  add(ld, "rect", {x:330, y:100, width:60, height:8, rx:3, fill:K.h("dark")});
+  if(t > .1 && t < .76) add(g, "path", {d:`M${lip[0] - 4},${lip[1] + 2} Q236,120 232,${fy}`, fill:"none", stroke:"#ffcf4a", "stroke-width":7, "stroke-linecap":"round"});
+  TLs(g, 300, 72, "Gießpfanne", {"text-anchor":"middle"}); TLs(g, 160, fy + 112, "Sandform (aufgeschnitten)", {"text-anchor":"middle"});
+};
+SC.um = (g, K, t) => {   /* Biegen in der Abkantpresse */
+  const e = ease(t), th = e*42*Math.PI/180, mid = [210, 206 + 14*e], L = 104;
+  add(g, "rect", {x:40, y:20, width:340, height:26, rx:3, fill:K.h("blue"), stroke:"#132b40"});
+  add(g, "path", {d:`M196,46 L224,46 L224,${150 + 56*e} L210,${172 + 48*e} L196,${150 + 56*e} Z`, fill:K.v("steel"), stroke:"#2f363c"});
+  add(g, "path", {d:"M120,262 L120,214 L186,214 L210,236 L234,214 L300,214 L300,262 Z", fill:K.h("dark"), stroke:"#1d2226", filter:K.shadow()});
+  const l = [mid[0] - L*Math.cos(th), mid[1] - L*Math.sin(th)], r = [mid[0] + L*Math.cos(th), mid[1] - L*Math.sin(th)];
+  add(g, "path", {d:`M${l[0]},${l[1]} L${mid[0]},${mid[1]} L${r[0]},${r[1]}`, fill:"none", stroke:"#4b545c", "stroke-width":9, "stroke-linejoin":"round"});
+  add(g, "path", {d:`M${l[0]},${l[1] - 2} L${mid[0]},${mid[1] - 2} L${r[0]},${r[1] - 2}`, fill:"none", stroke:"#d5dce2", "stroke-width":3, "stroke-linejoin":"round"});
+  TLs(g, 232, 110, "Oberwerkzeug", {}); TLs(g, 304, 252, "Gesenk", {}); TLs(g, 40, 196, "Blech", {});
+};
+SC.tr = (g, K, t) => {   /* Fräsen: Scheibenfräser nimmt eine Stufe ab */
+  const cx = lerp(320, 120, t), cy = 128, depth = 14;
+  FT.box3(g, K, {x:70, y:160, w:230, h:70, d:24, shadow:true});
+  add(g, "rect", {x:Math.min(cx, 300), y:159.5, width:Math.max(0, 300 - cx + 1), height:depth, fill:"#e9edf0"});
+  add(g, "polygon", {points:P([[cx, 160 + depth],[cx + 24, 160 + depth - 17],[324, 160 + depth - 17],[300, 160 + depth]]), fill:"#d6dce1", stroke:"#2f363c", "stroke-width":.6});
+  add(g, "line", {x1:cx, y1:160, x2:cx, y2:160 + depth, stroke:"#2f363c"}); add(g, "line", {x1:cx, y1:160 + depth, x2:300, y2:160 + depth, stroke:"#2f363c"});
+  add(g, "rect", {x:cx - 6, y:20, width:12, height:cy - 20, fill:K.v("steel"), stroke:"#2f363c"});
+  FT.cutter(g, K, {cx, cy, r:38, z:18, rot:-t*30, shadow:true});
+  const R = rng(5); if(t > .02 && t < .98) for(let k=0;k<7;k++){ const ph = (t*6 + k/7) % 1, x = cx + 30 + ph*90 + R()*10, y = cy + 20 - ph*80 + R()*8; add(g, "path", {d:`M${x},${y} q6,-8 10,-2 t-4,8`, fill:"none", stroke:C_CHIP, "stroke-width":2.4}); }
+  TLs(g, cx, 76, "Fräser", {"text-anchor":"middle"}); TLs(g, 110, 252, "Werkstück", {}); if(t > .1 && t < .98) TLs(g, 330, 112, "Späne", {});
+};
+SC.fu = (g, K, t) => {   /* Schweißen: zwei Bleche, Brenner fährt die Naht entlang */
+  const A = [130, 222], B = [250, 132], p = [lerp(A[0], B[0], t), lerp(A[1], B[1], t)];
+  const plate = (pts, side) => { add(g, "polygon", {points:P(pts), fill:K.g("plt", [[0,"#dfe5ea"],[1,"#a5afb8"]], 1, 1), stroke:"#2f363c"}); add(g, "polygon", {points:P(side), fill:"#69737c", stroke:"#2f363c"}); };
+  plate([[20, 222],[130, 222],[250, 132],[140, 132]], [[20, 222],[130, 222],[130, 236],[20, 236]]);
+  plate([[130, 222],[300, 222],[410, 132],[250, 132]], [[130, 222],[300, 222],[300, 236],[130, 236]]);
+  add(g, "line", {x1:A[0], y1:A[1], x2:B[0], y2:B[1], stroke:"#2f363c", "stroke-width":1.4});
+  for(let s=0; s<=t; s+=.02){ const q = [lerp(A[0], B[0], s), lerp(A[1], B[1], s)], hot = clamp(1 - (t - s)/.2, 0, 1);
+    add(g, "ellipse", {cx:q[0], cy:q[1], rx:7, ry:4.5, transform:`rotate(-37 ${q[0]} ${q[1]})`, fill:mix("#6b737a", "#ff9a3a", hot), stroke:"#3a4046", "stroke-width":.6}); }
+  if(t > 0 && t < 1){ add(g, "circle", {cx:p[0], cy:p[1], r:20, fill:"#bfe6ff", opacity:.7, filter:K.blur(6)}); add(g, "circle", {cx:p[0], cy:p[1], r:6, fill:"#ffffff"}); }
+  add(g, "path", {d:`M${p[0] + 8},${p[1] - 12} L${p[0] + 22},${p[1] - 44} L${p[0] + 34},${p[1] - 40} L${p[0] + 14},${p[1] - 8} Z`, fill:K.v("copper"), stroke:"#3a1a08"});
+  add(g, "path", {d:`M${p[0] + 28},${p[1] - 42} Q${p[0] + 60},${p[1] - 90} ${p[0] + 120},${p[1] - 96}`, fill:"none", stroke:"#1d2226", "stroke-width":7, "stroke-linecap":"round"});
+  TLs(g, Math.min(p[0] + 44, 300), p[1] - 60, "Schweißbrenner", {}); TLs(g, 40, 256, "Blech 1", {}); TLs(g, 250, 256, "Blech 2", {});
+};
+SC.be = (g, K, t) => {   /* Lackieren: Spritzpistole, Farbe wächst über das Blech */
+  const x0 = 170, w = 200, sweep = x0 + w*clamp(t*1.1, 0, 1);
+  FT.box3(g, K, {x:x0, y:80, w, h:150, d:14, front:K.g("pnl", [[0,"#dfe5ea"],[1,"#aeb7bf"]], 1, 1), shadow:true});
+  if(sweep > x0) add(g, "rect", {x:x0, y:80, width:sweep - x0, height:150, fill:K.g("lack", [[0,"#3d8fd0"],[1,"#1f5f96"]], 1, 1)});
+  if(t < .95){ const gx = 40, gy = 140;
+    add(g, "polygon", {points:P([[gx + 70, gy],[sweep + 4, gy - 50],[sweep + 4, gy + 50]]), fill:"#4aa3e6", opacity:.28, filter:K.blur(4)});
+    const R = rng(3); for(let k=0;k<26;k++){ const s = R(), q = (t*5 + R()) % 1; add(g, "circle", {cx:gx + 70 + q*(sweep - gx - 70), cy:gy + (s - .5)*100*q, r:1.6, fill:"#2f86c4"}); }
+    add(g, "path", {d:`M${gx},${gy - 14} L${gx + 64},${gy - 10} L${gx + 70},${gy - 4} L${gx + 70},${gy + 4} L${gx + 40},${gy + 8} L${gx + 34},${gy + 52} L${gx + 18},${gy + 52} L${gx + 20},${gy + 8} L${gx},${gy + 6} Z`, fill:K.v("dark"), stroke:"#1d2226", filter:K.shadow()});
+    add(g, "rect", {x:gx + 10, y:gy - 40, width:22, height:26, rx:4, fill:K.v("steel"), stroke:"#2f363c"}); }
+  TLs(g, 40, 92, "Spritzpistole", {}); TLs(g, x0 + w/2, 252, "Blech", {"text-anchor":"middle"});
+};
+SC.st = (g, K, t) => {   /* Flammhärten eines Zahnrads: Brenner, dann Wasserbrause */
+  const heat = clamp(t/.5, 0, 1), q = clamp((t - .55)/.25, 0, 1), Tz = t < .55 ? 20 + 860*heat : lerp(880, 30, q);
+  add(g, "rect", {x:40, y:232, width:340, height:14, rx:3, fill:K.h("dark")});
+  FT.gear(g, K, {cx:170, cy:150, r:72, z:22, th:18, shadow:true, tooth:Tz > 380 ? FT.heat(Tz) : (t > .8 ? "#2c3a4a" : null)});
+  if(t < .55){ for(let k=0;k<2;k++){ const y = 108 + k*84; add(g, "rect", {x:290, y:y - 8, width:40, height:16, rx:3, fill:K.v("copper"), stroke:"#3a1a08"});
+      add(g, "ellipse", {cx:262, cy:y, rx:30*(.6 + .4*heat), ry:10, fill:"#4aa8ff", opacity:.75, filter:K.blur(3)}); add(g, "ellipse", {cx:256, cy:y, rx:14, ry:5, fill:"#e0f2ff"}); }
+    TLs(g, 300, 90, "Brenner", {}); }
+  else { add(g, "rect", {x:300, y:120, width:44, height:60, rx:5, fill:K.v("steel"), stroke:"#2f363c"}); TLs(g, 286, 104, "Wasserbrause", {});
+    if(q < 1){ const R = rng(9); for(let k=0;k<40;k++){ const ph = (t*8 + R()) % 1; add(g, "circle", {cx:300 - ph*60, cy:130 + R()*40 + ph*(R() - .5)*30, r:1.8, fill:"#4aa3e6"}); } } }
+  TLs(g, 170, 270, Tz > 380 ? `Zahnflanken ${Math.round(Tz)} °C` : t > .8 ? "Zahnflanken gehärtet" : "Zahnrad", {"text-anchor":"middle"});
+};
 function simHG(){
   const host = $("#fig-hg"), ctrl = $("#ctrl-hg"); if(!host) return;
-  const {svg} = root(host, 420, 286, "Hauptgruppen-Labor: Werkstück aus Teilchen, die Striche zeigen den Zusammenhalt");
+  const {svg, K} = root(host, 420, 290, "Hauptgruppen-Labor: reales Verfahren mit Teilchenmodell in der Lupe");
   const g = add(svg, "g");
   let m = "tr", t = 0, run = false, M = hgModel(m);
   ctrl.innerHTML = `${segs("hg-m", [["ur","1 Urformen"],["um","2 Umformen"],["tr","3 Trennen"],["fu","4 Fügen"],["be","5 Beschichten"],["st","6 Stoffeigenschaft ändern"]], m)}
     <div class="row" style="gap:8px"><button type="button" class="btn small" id="hg-go">▶ Vorgang starten</button><button type="button" class="btn small secondary" id="hg-0">↺ Zurück auf Anfang</button></div>
     <label>Ablauf: <span class="val" id="hg-tv"></span><input type="range" id="hg-t" min="0" max="100" step="1" value="0"></label>
     <div class="readout" id="hg-out"></div>`;
-  const n0 = () => { const vis = M.B.filter(([a,b,o0]) => o0); return biggest(M.P.length, vis); };
+  const n0 = () => biggest(M.P.length, M.B.filter(([a,b,o0]) => o0));
+  const target = {ur:[160, 210], um:[210, 210], tr:[290, 166], fu:[190, 177], be:[250, 150], st:[200, 90]};
   function draw(){
-    const n = drawModel(g, M, t), [hg, form, zus, bsp] = M.info, a = n0();
+    g.replaceChildren(); FT.hall(g, K, 0, 0, 420, 290, {floor:.86});
+    SC[m](g, K, t);
+    let n = 0;
+    FT.loupe(g, K, {cx:352, cy:70, r:60, tx:target[m][0], ty:target[m][1], tr:10}, lg => {
+      add(lg, "rect", {x:290, y:8, width:124, height:124, fill:"#f6f4ef"});
+      const s = .42, sub = add(lg, "g", {transform:`translate(${352 - 210*s},${70 - 160*s}) scale(${s})`}); n = drawModel(sub, M, t); });
+    TL(g, 286, 28, "Teilchenmodell", {"text-anchor":"end"});
+    const [hg, form, zus, bsp] = M.info, a = n0();
     $("#hg-t").value = Math.round(t*100); $("#hg-tv").textContent = Math.round(t*100) + " %";
     $("#hg-out").innerHTML = `<span>Hauptgruppe</span><b>${hg}</b><span>Form</span><b>${form}</b><span>Zusammenhalt</span><b>${zus}</b>
-      <span>größtes zusammen­hängendes Teil</span><b>${a ? a + " Teilchen" : "kein Zusammenhalt"} → ${n ? n + " Teilchen" : "kein Zusammenhalt"}</b><span>Beispiele</span><b>${bsp}</b>`;
+      <span>größtes zusammen­hängendes Teil (Lupe)</span><b>${a ? a + " Teilchen" : "kein Zusammenhalt"} → ${n ? n + " Teilchen" : "kein Zusammenhalt"}</b><span>Beispiele</span><b>${bsp}</b>`;
   }
   onSeg($("#hg-m"), v => { m = v; M = hgModel(m); t = 0; run = false; draw(); });
   $("#hg-go").onclick = () => { if(t >= 1) t = 0; run = true; A.start(); };
   $("#hg-0").onclick = () => { t = 0; run = false; draw(); };
   $("#hg-t").oninput = e => { t = e.target.value/100; run = false; draw(); };
-  const A = anim(host, dt => { if(!run) return; t = Math.min(1, t + dt/3.6); if(t >= 1) run = false; draw(); });
+  const A = anim(host, dt => { if(!run) return; t = Math.min(1, t + dt/5); if(t >= 1) run = false; draw(); });
   draw();
 }
-
-/* kleine Teilchen-Symbole für Lesetextbilder: Raster nx × ny ab (x, y) */
+/* Lesetextbild: zwei Fragen (Teilchenmodell, schematisch) */
 function mini(g, x, y, nx, ny, o){
-  o = Object.assign({s:12, r:4, c:C_STEEL, bond:true, skip:()=>false, add:[]}, o);
+  o = Object.assign({s:12, r:4, c:C_STEEL, skip:()=>false, add:[]}, o);
   const pts = []; for(let j=0;j<ny;j++) for(let i=0;i<nx;i++) if(!o.skip(i,j)) pts.push([x + i*o.s, y + j*o.s, o.c]);
   o.add.forEach(q => pts.push(q));
-  if(o.bond) pts.forEach((a, k) => pts.slice(k+1).forEach(b => { const d = Math.hypot(a[0]-b[0], a[1]-b[1]); if(d < o.s*1.05) add(g, "line", {x1:a[0], y1:a[1], x2:b[0], y2:b[1], stroke:b[2] === C_COAT || a[2] === C_COAT ? C_COAT : "var(--muted)", "stroke-width":1.4}); }));
+  pts.forEach((a, k) => pts.slice(k+1).forEach(b => { if(Math.hypot(a[0]-b[0], a[1]-b[1]) < o.s*1.05) add(g, "line", {x1:a[0], y1:a[1], x2:b[0], y2:b[1], stroke:b[2] === C_COAT || a[2] === C_COAT ? C_COAT : "#56616b", "stroke-width":1.4}); }));
   pts.forEach(q => add(g, "circle", {cx:q[0], cy:q[1], r:o.r, fill:q[2], stroke:"#3d454d", "stroke-width":.6}));
 }
-function arrowR(g, x, y, w, mk){ arrowLine(g, x, y, x + w, y, "var(--ink)", 1.6, mk); }
-
 FIG["le-zwei"] = h => {
   const {svg, defs} = root(h, 420, 300, "Zwei Fragen zur Einteilung: Form und Zusammenhalt"); const mk = arrowDefs(defs, "var(--ink)");
+  const ar = (g, x, y, w) => arrowLine(g, x, y, x + w, y, "var(--ink)", 1.6, mk);
   T(svg, 10, 20, "1. Was passiert mit der Form?", {cls:"lbl"});
   const R = rng(3);
-  [["geschaffen", 18], ["geändert", 158], ["beibehalten", 298]].forEach(([w, x], k) => {
-    const g = add(svg, "g");
-    if(k === 0){ for(let q=0;q<7;q++) add(g, "circle", {cx:x + 4 + R()*24, cy:44 + R()*30, r:4, fill:C_MELT}); arrowR(g, x + 36, 60, 22, mk); mini(g, x + 66, 46, 4, 3, {}); }
-    if(k === 1){ mini(g, x, 46, 4, 3, {}); arrowR(g, x + 46, 60, 22, mk); [[0,0],[12,2],[24,6],[36,12]].forEach(([dx,dy],i) => { for(let j=0;j<3;j++) add(g, "circle", {cx:x + 76 + dx, cy:42 + dy + j*12, r:4, fill:C_STEEL, stroke:"#3d454d", "stroke-width":.6}); }); }
-    if(k === 2){ mini(g, x, 46, 4, 3, {}); arrowR(g, x + 46, 60, 22, mk); mini(g, x + 76, 46, 4, 3, {c:C_HARD}); }
-    T(svg, x + 58, 112, w, {"text-anchor":"middle", cls:"lbl"});
-  });
+  [["geschaffen", 18], ["geändert", 158], ["beibehalten", 298]].forEach(([w, x], k) => { const g = add(svg, "g");
+    if(k === 0){ for(let q=0;q<7;q++) add(g, "circle", {cx:x + 4 + R()*24, cy:44 + R()*30, r:4, fill:C_MELT}); ar(g, x + 36, 60, 22); mini(g, x + 66, 46, 4, 3, {}); }
+    if(k === 1){ mini(g, x, 46, 4, 3, {}); ar(g, x + 46, 60, 22); [[0,0],[12,2],[24,6],[36,12]].forEach(([dx,dy]) => { for(let j=0;j<3;j++) add(g, "circle", {cx:x + 76 + dx, cy:42 + dy + j*12, r:4, fill:C_STEEL, stroke:"#3d454d", "stroke-width":.6}); }); }
+    if(k === 2){ mini(g, x, 46, 4, 3, {}); ar(g, x + 46, 60, 22); mini(g, x + 76, 46, 4, 3, {c:C_HARD}); }
+    T(svg, x + 58, 112, w, {"text-anchor":"middle", cls:"lbl"}); });
   add(svg, "line", {x1:10, y1:134, x2:410, y2:134, stroke:"var(--border)", "stroke-width":1.5});
   T(svg, 10, 160, "2. Was passiert mit dem Zusammenhalt?", {cls:"lbl"});
-  const cols = [["geschaffen", 8], ["beibehalten", 112], ["verkleinert", 216], ["vergrößert", 320]];
-  cols.forEach(([w, x], k) => {
-    const g = add(svg, "g"), y = 196;
-    if(k === 0){ [[0,-4],[9,8],[3,20],[14,26]].forEach(([dx,dy]) => add(g, "circle", {cx:x + 4 + dx, cy:y + dy, r:4, fill:C_MELT})); arrowR(g, x + 24, y + 12, 14, mk); mini(g, x + 48, y, 3, 3, {}); }
+  [["geschaffen", 8], ["beibehalten", 112], ["verkleinert", 216], ["vergrößert", 320]].forEach(([w, x], k) => { const g = add(svg, "g"), y = 196;
+    if(k === 0){ [[0,-4],[9,8],[3,20],[14,26]].forEach(([dx,dy]) => add(g, "circle", {cx:x + 4 + dx, cy:y + dy, r:4, fill:C_MELT})); ar(g, x + 24, y + 12, 14); mini(g, x + 48, y, 3, 3, {}); }
     if(k === 1) mini(g, x + 18, y, 4, 3, {});
     if(k === 2){ mini(g, x + 18, y, 4, 3, {skip:(i,j) => i === 3 && j < 2}); add(g, "circle", {cx:x + 70, cy:y - 8, r:4, fill:C_CHIP}); add(g, "circle", {cx:x + 78, cy:y + 4, r:4, fill:C_CHIP}); }
-    if(k === 3) mini(g, x + 12, y, 5, 3, {add:[[x + 12, y - 12, C_COAT],[x + 24, y - 12, C_COAT],[x + 36, y - 12, C_COAT],[x + 48, y - 12, C_COAT],[x + 60, y - 12, C_COAT]]});
-    T(svg, x + 48, 266, w, {"text-anchor":"middle", cls:"lbl"});
-  });
-  T(svg, 210, 292, "Striche = Zusammenhalt zwischen den Teilchen", {"text-anchor":"middle"});
+    if(k === 3) mini(g, x + 12, y, 5, 3, {add:[0,1,2,3,4].map(i => [x + 12 + i*12, y - 12, C_COAT])});
+    T(svg, x + 48, 266, w, {"text-anchor":"middle", cls:"lbl"}); });
+  T(svg, 210, 292, "Teilchenmodell: Striche = Zusammenhalt", {"text-anchor":"middle"});
 };
+/* Lesetextbild: die sechs Hauptgruppen als Bildkarten (dieselben Szenen wie im Labor) */
 FIG["le-hg"] = h => {
-  const rows = [["1 Urformen", ["Form geschaffen · Zusammenhalt geschaffen"], "ur"], ["2 Umformen", ["Form geändert · Zusammenhalt beibehalten"], "um"], ["3 Trennen", ["Form geändert · Zusammenhalt verkleinert"], "tr"],
-                ["4 Fügen", ["Form geändert · Zusammenhalt vergrößert"], "fu"], ["5 Beschichten", ["Form geändert · Zusammenhalt vergrößert"], "be"], ["6 Stoffeigenschaft ändern", ["Form beibehalten · Zusammenhalt beibehalten,", "verkleinert oder vergrößert"], "st"]];
-  const {svg} = root(h, 420, 410, "Die sechs Hauptgruppen der Fertigungsverfahren"), R = rng(11);
-  let y = 4;
-  rows.forEach(([n, d, k]) => { const hh = 40 + d.length*20, g = add(svg, "g");
-    add(g, "rect", {x:2, y, width:416, height:hh, rx:8, fill:"var(--surface2)", stroke:"var(--border)"});
-    const x = 12, yy = y + 19;
-    if(k === "ur"){ for(let q=0;q<5;q++) add(g, "circle", {cx:x + 4 + R()*14, cy:yy - 6 + R()*14, r:3.4, fill:C_MELT}); mini(g, x + 30, yy - 4, 3, 3, {s:10, r:3.4}); }
-    if(k === "um"){ [[0,0],[10,3],[20,8],[30,15],[40,24]].forEach(([dx,dy]) => { for(let j=0;j<2;j++) add(g, "circle", {cx:x + 6 + dx, cy:yy - 6 + dy*0.7 + j*10, r:3.4, fill:C_STEEL, stroke:"#3d454d", "stroke-width":.5}); }); }
-    if(k === "tr"){ mini(g, x, yy - 4, 4, 3, {s:10, r:3.4, skip:(i,j)=>i===3&&j===0}); add(g, "circle", {cx:x + 46, cy:yy - 10, r:3.4, fill:C_CHIP}); add(g, "circle", {cx:x + 52, cy:yy - 2, r:3.4, fill:C_CHIP}); }
-    if(k === "fu"){ mini(g, x, yy - 4, 2, 3, {s:10, r:3.4}); mini(g, x + 26, yy - 4, 2, 3, {s:10, r:3.4}); for(let j=0;j<3;j++) add(g, "line", {x1:x + 13, y1:yy - 4 + j*10, x2:x + 23, y2:yy - 4 + j*10, stroke:C_JOIN, "stroke-width":2.4}); }
-    if(k === "be"){ mini(g, x, yy + 2, 5, 2, {s:10, r:3.4, add:[0,1,2,3,4].map(i => [x + i*10, yy - 8, C_COAT])}); }
-    if(k === "st"){ mini(g, x, yy - 4, 5, 3, {s:10, r:3.4, c:C_HARD}); }
-    T(g, 76, y + 24, n, {cls:"lbl"}); d.forEach((t, i) => T(g, 76, y + 46 + i*20, t, {}));
-    y += hh + 6; });
+  const C = [["ur","1 Urformen","Form geschaffen","Zusammenhalt geschaffen",.9],["um","2 Umformen","Form geändert","Zusammenhalt beibehalten",1],["tr","3 Trennen","Form geändert","Zusammenhalt verkleinert",.6],
+             ["fu","4 Fügen","Form geändert","Zusammenhalt vergrößert",.75],["be","5 Beschichten","Form geändert","Zusammenhalt vergrößert",.6],["st","6 Stoffeigenschaft ändern","Form beibehalten","Zusammenhalt: je nach Verfahren",.3]];
+  const {svg, K} = root(h, 420, 546, "Die sechs Hauptgruppen der Fertigungsverfahren mit je einem Beispiel");
+  C.forEach(([k, n, a, b, t], i) => { const x = (i % 2)*212, y = Math.floor(i/2)*182, s = .48, g = add(svg, "g", {transform:`translate(${x + 2},${y + 2})`});
+    add(g, "rect", {width:204, height:176, rx:8, fill:"var(--surface2)", stroke:"var(--border)"});
+    const sc = add(g, "g", {transform:`translate(1,1) scale(${s})`, "clip-path":clipRect(K, 0, 0, 420, 262)}); FT.hall(sc, K, 0, 0, 420, 262, {floor:.86}); NOLAB = true; SC[k](sc, K, t); NOLAB = false;
+    T(g, 8, 140, n, {cls:"lbl"}); T(g, 8, 157, a, {}); T(g, 8, 173, b, {}); });
 };
 
 /* =====================================================================
-   Station 2: Sintern
+   Station 2: Sinteranlage (Presse, Durchlaufofen, Lupe mit Pulverkörnern)
    ===================================================================== */
 function sinterPts(){
-  const P = [], R = rng(21);
-  for(let k=0;k<6;k++){ const n = k % 2 ? 7 : 8; for(let c=0;c<n;c++){ const x = 147 + c*18 + (k % 2)*9, y = 231 - k*15.6;
-    P.push({x, y, lx:x + (R()-.5)*7, ly:231 - k*15.6*1.6 + (R()-.5)*7}); } }
-  const N = []; P.forEach((a, i) => P.forEach((b, j) => { if(j > i && Math.hypot(a.x-b.x, a.y-b.y) < 18.6) N.push([i, j]); }));
-  return {P, N};
+  const P0 = [], R = rng(21);
+  for(let k=0;k<6;k++){ const n = k % 2 ? 7 : 8; for(let c=0;c<n;c++){ const x = 147 + c*18 + (k % 2)*9, y = 231 - k*15.6; P0.push({x, y, lx:x + (R()-.5)*7, ly:231 - k*15.6*1.6 + (R()-.5)*7}); } }
+  const N = []; P0.forEach((a, i) => P0.forEach((b, j) => { if(j > i && Math.hypot(a.x-b.x, a.y-b.y) < 18.6) N.push([i, j]); }));
+  return {P:P0, N};
 }
 const SP = sinterPts();
-function drawSinter(g, defs, st, f, T0, opt){
-  /* st: 0 lose, 1 gepresst, 2 gesintert (heiß), 3 fertig; f: Sinterfortschritt 0…1 je Temperatur; Zwischenwerte für Animation */
-  opt = opt || {}; g.replaceChildren();
-  const lab = !opt.nolab;
-  const melt = st >= 2 && T0 >= 1538;
-  const sP = clamp(st, 0, 1), sS = clamp(st - 1, 0, 1)*f, hot = st >= 2 && st < 3 ? 1 : clamp(3 - st, 0, 1)*(st > 2 ? 1 : 0);
-  const steel = lin(defs, STEEL, 0,0,1,0);
-  if(st > 1.5){ add(g, "rect", {x:96, y:70, width:228, height:190, rx:10, fill:"#ff7a1a", opacity:.10 + .18*hot*clamp((T0-600)/900, 0, 1)}); if(lab) T(g, 104, 90, "Sinterofen", {}); }
-  const die = st < 1.5 ? 1 : clamp((2 - st)*2, 0, 1);
-  if(die > 0){ const gd = add(g, "g", {opacity:die});
-    add(gd, "rect", {x:124, y:86, width:12, height:156, fill:steel}); add(gd, "rect", {x:284, y:86, width:12, height:156, fill:steel}); add(gd, "rect", {x:124, y:240, width:172, height:12, fill:steel});
-    const py = lerp(40, 138, sP) - (st > 1 ? (st - 1)*120 : 0);
-    if(lab || st >= .5) add(gd, "rect", {x:138, y:py - 46, width:144, height:46, rx:2, fill:steel}); if(lab || st >= .5) add(gd, "rect", {x:196, y:py - 76, width:28, height:32, fill:steel});
-    if(lab && st > .2 && st < 1.2) T(gd, 232, py - 56, "Stempel", {});
-    if(lab) T(gd, 300, 248, "Pressform", {}); }
-  if(melt){ add(g, "path", {d:"M138,240 L138,214 Q170,206 210,212 Q250,218 282,210 L282,240 Z", fill:"#ff8a1a", stroke:"#c0560a"}); T(g, 210, 196, "geschmolzen!", {"text-anchor":"middle", cls:"lbl", fill:"#c0560a"}); return; }
-  const k = 1 - .07*sS, kx = 1 - .05*sS, col = mix("#8f99a3", "#ff8a3a", hot*clamp((T0 - 600)/700, 0, 1));
+/* Körner in der Lupe; st 0 lose … 1 gepresst … 2 gesintert; f Sinterfortschritt; hot Glühen */
+function grains(g, st, f, hot, melt){
+  add(g, "rect", {x:0, y:0, width:420, height:300, fill:"#d9d4c8"});
+  if(melt){ add(g, "rect", {x:0, y:120, width:420, height:180, fill:"#ff9a2e"}); add(g, "rect", {x:0, y:112, width:420, height:16, fill:"#ffd35a"}); return; }
+  const sP = clamp(st, 0, 1), sS = clamp(st - 1, 0, 1)*f, k = 1 - .07*sS, kx = 1 - .05*sS, col = mix("#8f99a3", "#ff8a3a", hot);
   const pos = SP.P.map(q => { const x = lerp(q.lx, q.x, ease(sP)), y = lerp(q.ly, q.y, ease(sP)); return [210 + (x - 210)*kx, 240 - (240 - y)*k]; });
   if(sS > 0) SP.N.forEach(([a, b]) => add(g, "line", {x1:pos[a][0], y1:pos[a][1], x2:pos[b][0], y2:pos[b][1], stroke:col, "stroke-width":2 + 7*sS, "stroke-linecap":"round"}));
-  pos.forEach(p => add(g, "circle", {cx:p[0], cy:p[1], r:8.6*(1 + .06*sS), fill:col, stroke:"#4d565e", "stroke-width":.8}));
+  pos.forEach(p => { add(g, "circle", {cx:p[0], cy:p[1], r:8.6*(1 + .06*sS), fill:col, stroke:"#4d565e", "stroke-width":.8}); add(g, "circle", {cx:p[0] - 2.5, cy:p[1] - 3, r:2.6, fill:"#ffffff", opacity:.45}); });
+}
+function sinterScene(g, K, s, T0, o){
+  o = o || {}; FT.hall(g, K, 0, 0, 420, 300, {floor:.9});
+  const melt = s >= 2 && T0 >= 1538, f = clamp((T0 - 700)/600, 0, 1);
+  /* Presse: Gestell, Oberstempel */
+  add(g, "rect", {x:20, y:18, width:12, height:252, fill:K.v("steel"), stroke:"#2f363c"}); add(g, "rect", {x:150, y:18, width:12, height:252, fill:K.v("steel"), stroke:"#2f363c"});
+  add(g, "rect", {x:12, y:10, width:158, height:24, rx:3, fill:K.h("blue"), stroke:"#132b40", filter:K.shadow()});
+  add(g, "rect", {x:12, y:258, width:158, height:20, rx:3, fill:K.h("blue"), stroke:"#132b40"});
+  const sp = clamp(s, 0, 1), up = s > 1 ? clamp((s - 1)*3, 0, 1) : 0, py = lerp(118, 188, ease(sp)) - up*70;
+  add(g, "rect", {x:84, y:34, width:14, height:Math.max(0, py - 48), fill:K.v("chrome"), stroke:"#2f363c"});
+  add(g, "rect", {x:70, y:py - 14, width:42, height:14, rx:2, fill:K.v("steel"), stroke:"#2f363c"});
+  add(g, "rect", {x:79, y:py, width:24, height:8, fill:K.v("steel"), stroke:"#2f363c"});
+  /* Matrize im Schnitt mit Unterstempel */
+  add(g, "rect", {x:42, y:176, width:98, height:62, fill:K.h("dark"), stroke:"#1d2226"});
+  add(g, "rect", {x:78, y:176, width:26, height:62, fill:"#1d2226"});
+  for(let k=0;k<8;k++){ add(g, "line", {x1:44 + k*4.4, y1:236, x2:44 + k*4.4 + 30, y2:178, stroke:"#8d969e", "stroke-width":.6}); add(g, "line", {x1:106 + k*4, y1:236, x2:106 + k*4 + 30, y2:178, stroke:"#8d969e", "stroke-width":.6}); }
+  const ej = s > 1 ? clamp((s - 1.25)*3, 0, 1) : 0, ub = lerp(222, 154, ej);
+  add(g, "rect", {x:79, y:ub, width:24, height:258 - ub, fill:K.v("steel"), stroke:"#2f363c"});
+  const powTop = lerp(176, py + 8, sp);
+  if(s < 1.3) add(g, "rect", {x:79, y:Math.min(powTop, ub - 4), width:24, height:Math.max(4, ub - Math.min(powTop, ub - 4)), fill:K.powder()});
+  /* Füllschuh */
+  const fs = clamp(s*3, 0, 1);
+  add(g, "rect", {x:lerp(72, 112, fs), y:150, width:44, height:26, rx:2, fill:K.v("grey"), stroke:"#2f363c"}); add(g, "rect", {x:lerp(76, 116, fs), y:154, width:36, height:18, fill:K.powder()});
+  /* Durchlaufofen mit Gitterband */
+  const glow = s >= 1.6 && s < 3 ? clamp((s - 1.6)*3, 0, 1)*clamp((3 - s)*4, 0, 1) : 0, gk = glow*clamp((T0 - 500)/900, 0, 1);
+  add(g, "rect", {x:198, y:140, width:214, height:84, rx:6, fill:K.h("grey"), stroke:"#2f363c", filter:K.shadow()});
+  add(g, "rect", {x:214, y:176, width:182, height:40, fill:"#2a1a12"});
+  add(g, "rect", {x:214, y:176, width:182, height:40, fill:K.r("ovg", [[0,"#fff1b8"],[.5,"#ff8a1a"],[1,"#7a2208"]], .5, .6, .7), opacity:.15 + .85*gk});
+  add(g, "rect", {x:350, y:150, width:50, height:18, rx:2, fill:"#0d1a10"}); add(g, "text", {x:375, y:164, "text-anchor":"middle", class:"ft-d", style:"font-family:var(--mono);fill:#59f28a"}, [String(T0)]);
+  add(g, "rect", {x:120, y:216, width:298, height:8, fill:K.mesh(), stroke:"#2f363c", "stroke-width":.6});
+  [128, 410].forEach(x => add(g, "circle", {cx:x, cy:220, r:6, fill:K.v("steel"), stroke:"#2f363c"}));
+  /* Grünling bzw. Sinterteil */
+  let part = null;
+  if(s > 1.3){ const mv = clamp((s - 1.45)/.4, 0, 1), x = s < 2.85 ? lerp(78, 280, mv) : lerp(280, 362, clamp((s - 2.85)/.15, 0, 1)), y = mv > 0 ? 194 : ub - 22, Tp = glow > 0 ? lerp(20, T0, gk) : 20;
+    part = [x + 13, y + 10];
+    if(melt) add(g, "ellipse", {cx:x + 14, cy:214, rx:22, ry:5, fill:"#ffc04a"});
+    else { FT.bush(g, K, {x, y, w:26, h:20, look:"sinter"}); if(Tp > 400) add(g, "rect", {x, y, width:26, height:20, fill:FT.heat(Tp), opacity:.75}); } }
+  if(!o.nolab){ TL(g, 91, 50, "Presse", {"text-anchor":"middle"}); TL(g, 30, 254, "Matrize", {}); TL(g, 305, 246, "Sinterofen", {"text-anchor":"middle"}); if(s < .9) TL(g, 120, 144, "Füllschuh", {}); }
+  return {part, melt, f, tgt:s < 1.3 ? [91, (powTop + ub)/2] : part};
 }
 function simSI(){
   const host = $("#fig-si"), ctrl = $("#ctrl-si"); if(!host) return;
-  const {svg, defs} = root(host, 420, 270, "Sinterpresse: Pulver füllen, pressen, sintern"); const g = add(svg, "g");
-  let st = 0, shown = 0, T0 = 1120;
+  const {svg, K} = root(host, 420, 300, "Sinteranlage: Presse mit Matrize, Durchlaufofen, Lupe auf die Pulverkörner"); const g = add(svg, "g");
+  let st = 0, shown = 0, T0 = 1120, run = false;
   const names = ["1 Pulver einfüllen", "2 Pressen → Grünling", "3 Sintern im Ofen", "4 Fertiges Sinterteil"];
   ctrl.innerHTML = `<div class="row" style="gap:8px"><button type="button" class="btn small secondary" id="si-b">◀ Schritt zurück</button><button type="button" class="btn small" id="si-n">Nächster Schritt ▶</button></div>
     <label>Sintertemperatur: <span class="val" id="si-tv"></span><input type="range" id="si-t" min="600" max="1600" step="20" value="1120"></label>
     <div class="readout" id="si-out"></div>`;
-  const fOf = T => clamp((T - 700)/600, 0, 1);
   function draw(){
-    drawSinter(g, defs, shown, fOf(T0), T0);
-    const s = Math.round(shown), f = fOf(T0), melt = s >= 2 && T0 >= 1538;
+    g.replaceChildren();
+    const r = sinterScene(g, K, shown, T0), s = Math.round(shown), f = r.f, melt = s >= 2 && T0 >= 1538;
+    const hot = shown >= 2 && shown < 2.9 ? clamp((T0 - 600)/700, 0, 1) : 0, tg = r.tgt || [91, 200];
+    FT.loupe(g, K, {cx:316, cy:66, r:54, tx:tg[0], ty:tg[1], tr:9}, lg => { const sub = add(lg, "g", {transform:`translate(${316 - 210*.62},${66 - 200*.62}) scale(.62)`}); grains(sub, Math.min(shown, 2), f, hot, melt); });
+    TL(g, 210, 24, "Pulverkörner", {"text-anchor":"middle"});
     const por = s === 0 ? "ca. 45 %" : s === 1 ? "ca. 20 %" : melt ? "–" : `ca. ${Math.round(20 - 12*f)} %`;
     const fest = s === 0 ? "keine (loses Pulver)" : s === 1 ? "gering: Grünling zerbricht leicht" : melt ? "–" : f < .2 ? "gering: zu kalt, kaum Brücken" : f < .6 ? "mittel" : "hoch";
     $("#si-tv").textContent = T0 + " °C";
-    $("#si-out").innerHTML = `<span>Schritt</span><b>${names[s]}</b><span>Temperatur</span><b>${s >= 2 && s < 3 ? T0 + " °C" : "Raumtemperatur"} (Eisen schmilzt bei 1538 °C)</b>
-      <span>Porenanteil (Beispielwerte)</span><b>${por}</b><span>Festigkeit</span><b>${fest}</b>${melt ? `<span>Achtung</span><b>Über der Schmelztemperatur: Das Pulver schmilzt, das wäre Gießen. Form und Poren gehen verloren.</b>` : ""}`;
+    $("#si-out").innerHTML = `<span>Schritt</span><b>${names[s]}</b><span>Ofentemperatur</span><b>${T0} °C (Eisen schmilzt bei 1538 °C)</b><span>Porenanteil (Beispielwerte)</span><b>${por}</b><span>Festigkeit</span><b>${fest}</b>${melt ? `<span>Achtung</span><b>Über der Schmelztemperatur: Das Pulver schmilzt, das wäre Gießen. Form und Poren gehen verloren.</b>` : ""}`;
   }
   const go = d => { st = clamp(st + d, 0, 3); run = true; A.start(); };
-  let run = false;
   $("#si-n").onclick = () => go(1); $("#si-b").onclick = () => go(-1);
   $("#si-t").oninput = e => { T0 = +e.target.value; draw(); };
-  const A = anim(host, dt => { if(!run) return; const d = st - shown; if(Math.abs(d) < .01){ shown = st; run = false; } else shown += Math.sign(d)*Math.min(Math.abs(d), dt/1.4); draw(); });
+  const A = anim(host, dt => { if(!run) return; const d = st - shown; if(Math.abs(d) < .01){ shown = st; run = false; } else shown += Math.sign(d)*Math.min(Math.abs(d), dt/2.2); draw(); });
   draw();
 }
-FIG["le-sinter"] = h => {
-  const {svg, defs} = root(h, 420, 200, "Sintern in drei Schritten");
-  [[0, 0, "1 Pulver füllen", ""], [140, 1, "2 Pressen", "Grünling"], [280, 2, "3 Sintern", "unter Schmelztemp."]].forEach(([dx, st, lab, l2]) => {
-    const gi = add(svg, "g", {transform:`translate(${dx - 35},${-6}) scale(.5)`});
-    drawSinter(gi, defs, st, .8, 1120, {nolab:true});
-    T(svg, dx + 70, 160, lab, {"text-anchor":"middle", cls:"lbl"}); if(l2) T(svg, dx + 70, 182, l2, {"text-anchor":"middle"});
-  });
-};
+FIG["le-sinter"] = h => { const {svg, K} = root(h, 420, 190, "Pulverkörner beim Sintern: lose, gepresst, gesintert");
+  [[70, 0, "1 Pulver füllen", "lose Körner"], [210, 1, "2 Pressen", "Grünling"], [350, 2, "3 Sintern", "Brücken, Poren"]].forEach(([cx, st, a, b]) => {
+    FT.loupe(svg, K, {cx, cy:66, r:58}, lg => { const sub = add(lg, "g", {transform:`translate(${cx - 210*.66},${66 - 200*.66}) scale(.66)`}); grains(sub, st, .8, 0, false); });
+    T(svg, cx, 154, a, {"text-anchor":"middle", cls:"lbl"}); T(svg, cx, 176, b, {"text-anchor":"middle"}); }); };
 
 /* =====================================================================
-   Station 2: Galvanikbad
+   Station 2: Galvanikanlage
    ===================================================================== */
-const METAL = {cu:{n:"Kupfer", ion:"Cu²⁺", c:"#c8763f", k:.216}, ni:{n:"Nickel", ion:"Ni²⁺", c:"#b7bcc2", k:.200}, zn:{n:"Zink", ion:"Zn²⁺", c:"#8fa3b8", k:.285}};
+const METAL = {cu:{n:"Kupfer", ion:"Cu²⁺", c:"#c8763f", bath:[[0,"#5fb0f0",.78],[1,"#1f5fa8",.85]], k:.216},
+               ni:{n:"Nickel", ion:"Ni²⁺", c:"#b7bcc2", bath:[[0,"#7fd6a4",.78],[1,"#1f7a52",.85]], k:.200},
+               zn:{n:"Zink", ion:"Zn²⁺", c:"#8fa3b8", bath:[[0,"#e6eef2",.7],[1,"#9fb3bf",.8]], k:.285}};
 /* k = Schichtdicke in µm je (A/dm² · min): Faraday d = M·J·t/(z·F·ρ); Cu, Ni mit 98 % Stromausbeute, Zn vereinfacht 100 % */
-const PART = [[258,112],[322,112],[322,132],[278,132],[278,262],[258,262]];
-function bath(g, defs, o){
-  o = Object.assign({metal:"ni", d:0, rev:false, ions:[], el:[], label:true}, o);
-  const M = METAL[o.metal], steel = lin(defs, STEEL, 0,0,1,0);
-  add(g, "rect", {x:40, y:92, width:340, height:200, rx:6, fill:lin(defs, [[0,"#bfe3f7",.55],[1,"#5fa9d6",.65]]), stroke:"#5b6670", "stroke-width":2});
-  add(g, "rect", {x:84, y:100, width:16, height:172, rx:2, fill:lin(defs, [[0, mix(M.c, "#000000", .3)],[.4, mix(M.c, "#ffffff", .3)],[1, mix(M.c, "#000000", .35)]], 0,0,1,0)});
-  /* Leitungen und Quelle */
-  add(g, "path", {d:"M92,100 L92,40 L176,40", fill:"none", stroke:"var(--ink)", "stroke-width":2});
-  add(g, "path", {d:"M244,40 L290,40 L290,112", fill:"none", stroke:"var(--ink)", "stroke-width":2});
-  add(g, "rect", {x:176, y:22, width:68, height:36, rx:6, fill:"var(--surface)", stroke:"var(--ink)", "stroke-width":1.5});
-  T(g, 210, 46, "=", {"text-anchor":"middle", cls:"lbl"});
-  T(g, 186, 18, o.rev ? "−" : "+", {"text-anchor":"middle", cls:"lbl", "font-size":20, fill:o.rev ? "var(--blue)" : "var(--err)"});
-  T(g, 234, 18, o.rev ? "+" : "−", {"text-anchor":"middle", cls:"lbl", "font-size":20, fill:o.rev ? "var(--err)" : "var(--blue)"});
-  /* Schicht (Strich unter dem Teil, außen sichtbar) mit dickeren Ecken */
-  const pts = PART.map(p => p.join(",")).join(" "), w = Math.max(0, o.d)*.3;
-  if(w > 0){ add(g, "polygon", {points:pts, fill:"none", stroke:M.c, "stroke-width":2*w, "stroke-linejoin":"miter"});
-    [[258,112],[322,112],[322,132],[258,262],[278,262]].forEach(([x,y]) => add(g, "circle", {cx:x, cy:y, r:w*1.25, fill:M.c})); }
-  add(g, "polygon", {points:pts, fill:steel, stroke:o.rev && o.d < 0 ? "var(--err)" : "#47515a", "stroke-width":o.rev && o.d < 0 ? 2.5 : 1});
-  o.ions.forEach(q => { add(g, "circle", {cx:q.x, cy:q.y, r:5, fill:M.c, stroke:"#3d454d", "stroke-width":.7}); });
-  o.el.forEach(([x, y]) => add(g, "circle", {cx:x, cy:y, r:3, fill:"var(--blue)"}));
-  if(o.label){ T(g, 60, 288, (o.rev ? "Kathode (−): " : "Anode (+): ") + M.n, {}); T(g, 300, 288, o.rev ? "Bauteil (+)" : "Bauteil = Kathode (−)", {"text-anchor":"middle"}); T(g, 176, 252, "Elektrolyt mit " + M.ion, {"text-anchor":"middle"}); }
+function bracket(g, K, x, y, d, M, rev){ const pts = [[x, y],[x + 44, y],[x + 44, y + 12],[x + 14, y + 12],[x + 14, y + 92],[x, y + 92]], w = Math.max(0, d)*.32;
+  if(w > 0){ add(g, "polygon", {points:P(pts), fill:"none", stroke:M.c, "stroke-width":2*w, "stroke-linejoin":"miter"}); [[x, y],[x + 44, y],[x + 44, y + 12],[x, y + 92],[x + 14, y + 92]].forEach(([a, b]) => add(g, "circle", {cx:a, cy:b, r:w*1.3, fill:M.c})); }
+  add(g, "polygon", {points:P(pts), fill:K.g("brk", [[0,"#e8edf1"],[.5,"#a9b3bb"],[1,"#6f7a83"]], 1, 1), stroke:rev && d < 0 ? "#c0392b" : "#2f363c", "stroke-width":rev && d < 0 ? 2 : .9});
+}
+function galvScene(g, K, o){
+  o = Object.assign({metal:"ni", d:0, rev:false, ions:[], on:false, J:2, t:0}, o); const M = METAL[o.metal];
+  FT.hall(g, K, 0, 0, 420, 310, {floor:.9});
+  add(g, "rect", {x:14, y:118, width:284, height:178, rx:3, fill:K.v("dark"), stroke:"#1d2226", filter:K.shadow()});
+  add(g, "rect", {x:22, y:124, width:268, height:164, fill:"#20262b"});
+  add(g, "rect", {x:22, y:140, width:268, height:148, fill:K.g("bath" + o.metal, M.bath)});
+  let wv = "M22,140"; for(let x=22;x<290;x+=12) wv += " q3,-2 6,0 t6,0"; add(g, "path", {d:wv, fill:"none", stroke:"#ffffff", "stroke-width":1, opacity:.6});
+  [[60, 104], [156, 104], [252, 104]].forEach(([x, y]) => add(g, "circle", {cx:x, cy:y, r:9, fill:K.r("bar", [[0,"#ffd2a8"],[.6,"#c87640"],[1,"#5a2a10"]], .35, .3, .8), stroke:"#3a1a08"}));
+  const R0 = rng(4);
+  [42, 234].forEach(x => { add(g, "line", {x1:x + 18, y1:113, x2:x + 18, y2:134, stroke:"#8d969e", "stroke-width":3});
+    add(g, "rect", {x, y:134, width:36, height:140, rx:3, fill:K.mesh(), stroke:"#3c4248"});
+    for(let k=0;k<26;k++) add(g, "circle", {cx:x + 6 + (k % 4)*8 + (Math.floor(k/4) % 2)*3, cy:142 + Math.floor(k/4)*20 + R0()*4, r:4.2, fill:K.r("pel" + o.metal, [[0, "#ffffff"],[.5, M.c],[1, mix(M.c, "#000000", .5)]], .35, .3, .8), stroke:"#3c4248", "stroke-width":.5}); });
+  add(g, "line", {x1:156, y1:113, x2:156, y2:150, stroke:"#8d969e", "stroke-width":4});
+  add(g, "rect", {x:108, y:150, width:100, height:6, fill:K.h("steel")}); add(g, "line", {x1:112, y1:156, x2:112, y2:270, stroke:"#8d969e", "stroke-width":3}); add(g, "line", {x1:204, y1:156, x2:204, y2:270, stroke:"#8d969e", "stroke-width":3});
+  bracket(g, K, 122, 168, o.d, M, o.rev); bracket(g, K, 166, 168, o.d, M, o.rev);
+  o.ions.forEach(q => add(g, "circle", {cx:q.x, cy:q.y, r:2.6, fill:mix(M.c, "#ffffff", .25), stroke:"#3c4248", "stroke-width":.4}));
+  if(o.on){ const R = rng(Math.floor(o.t*10)); for(let k=0;k<8;k++) add(g, "circle", {cx:(o.rev ? 60 : 150) + R()*60, cy:150 + R()*120, r:1.6 + R()*1.4, fill:"none", stroke:"#ffffff", "stroke-width":.8, opacity:.8}); }
+  const rc = FT.rectifier(g, K, {x:312, y:14, l1:fz(o.J, 1) + " A/dm²", l2:Math.round(o.t) + " min", on:o.on, rev:o.rev});
+  FT.cable(g, rc.plus, [60, 95], "#c0392b", -40); FT.cable(g, rc.plus, [252, 95], "#c0392b", -30); FT.cable(g, rc.minus, [156, 95], "#1d2226", -50);
+  if(!o.nolab){ TL(g, 60, 304, o.rev ? "Körbe (−)" : "Anode (+)", {"text-anchor":"middle"}); TL(g, 252, 304, o.rev ? "Körbe (−)" : "Anode (+)", {"text-anchor":"middle"});
+    TL(g, 156, 304, o.rev ? "Halter (+)" : "Halter (−)", {"text-anchor":"middle"}); TL(g, 360, 106, "Gleichrichter", {"text-anchor":"middle"}); }
+}
+function galvLoupe(g, K, cx, cy, r, M, d, rev, ions){
+  FT.loupe(g, K, {cx, cy, r, tx:188, ty:180, tr:8}, lg => {
+    add(lg, "rect", {x:cx - r, y:cy - r, width:2*r, height:2*r, fill:K.g("bathL" + M.n, M.bath)});
+    const sx = cx - 10, sy = cy - 6, w = Math.min(46, Math.max(0, d)*1.4), cut = Math.min(30, Math.max(0, -d)*1.2);
+    if(w > 0){ add(lg, "path", {d:`M${cx - r},${sy - w} L${sx + w},${sy - w} L${sx + w},${cy + r} L${sx},${cy + r} L${sx},${sy} L${cx - r},${sy} Z`, fill:K.g("lay" + M.n, [[0, mix(M.c, "#ffffff", .5)],[1, M.c]]), stroke:mix(M.c, "#000000", .4), "stroke-width":.8});
+      add(lg, "circle", {cx:sx, cy:sy, r:w*1.35, fill:M.c}); }
+    add(lg, "path", {d:`M${cx - r},${sy + cut} L${sx - cut},${sy + cut} L${sx - cut},${cy + r} L${cx - r},${cy + r} Z`, fill:K.g("subst", [[0,"#c9d1d8"],[1,"#6f7b85"]], 1, 1), stroke:"#2f363c"});
+    ions.forEach(q => { const x = cx + q.x*r, y = cy + q.y*r; add(lg, "circle", {cx:x, cy:y, r:7, fill:K.r("ion" + M.n, [[0,"#ffffff"],[.5,M.c],[1, mix(M.c, "#000000", .45)]], .35, .3, .8), stroke:"#2f363c", "stroke-width":.6}); add(lg, "text", {x, y:y + 4, "text-anchor":"middle", class:"ft-i", "font-weight":700, style:"fill:#1d2226"}, ["+"]); });
+    TL(lg, cx + 4, cy - r + 26, M.ion, {});
+  });
+  TL(g, cx, cy + r + 20, rev ? "Lupe: Abtrag" : "Lupe: Schicht", {"text-anchor":"middle"});
 }
 function simGA(){
   const host = $("#fig-ga"), ctrl = $("#ctrl-ga"); if(!host) return;
-  const {svg, defs} = root(host, 420, 300, "Galvanikbad mit Anode, Bauteil als Kathode, Gleichstromquelle"); const g = add(svg, "g");
+  const {svg, K} = root(host, 420, 310, "Galvanikanlage mit Anodenkörben, Warengestell und Gleichrichter; Lupe auf die Oberfläche"); const g = add(svg, "g");
   let metal = "ni", J = 2, t = 0, run = false, rev = false;
-  const R = rng(5), ions = Array.from({length:22}, () => ({x:104 + R()*150, y:132 + R()*136}));
-  const wire1 = [[92,100],[92,40],[176,40]], wire2 = [[244,40],[290,40],[290,112]];
-  const along = (W, s) => { let L = 0; const seg = W.slice(1).map((p,i) => { const l = Math.hypot(p[0]-W[i][0], p[1]-W[i][1]); L += l; return l; }); s = ((s % L) + L) % L;
-    for(let i=0;i<seg.length;i++){ if(s <= seg[i]){ const a = W[i], b = W[i+1], u = s/seg[i]; return [lerp(a[0], b[0], u), lerp(a[1], b[1], u)]; } s -= seg[i]; } return W[W.length-1]; };
-  let es = 0;
+  const R = rng(5), ions = Array.from({length:22}, () => ({x:82 + R()*140, y:150 + R()*120})), li = Array.from({length:5}, () => ({x:.2 + R()*.6, y:-.75 + R()*.5}));
   ctrl.innerHTML = `${segs("ga-m", [["cu","Kupfer"],["ni","Nickel"],["zn","Zink"]], metal)}
     ${segs("ga-p", [["0","Bauteil am Minuspol"],["1","Bauteil am Pluspol"]], "0")}
     <label>Stromdichte: <span class="val" id="ga-jv"></span><input type="range" id="ga-j" min="0.5" max="4" step="0.5" value="2"></label>
     <label>Zeit: <span class="val" id="ga-tv"></span><input type="range" id="ga-t" min="0" max="60" step="1" value="0"></label>
-    <div class="row" style="gap:8px"><button type="button" class="btn small" id="ga-go">▶ Strom ein</button><button type="button" class="btn small secondary" id="ga-0">↺ Neues Bauteil</button></div>
+    <div class="row" style="gap:8px"><button type="button" class="btn small" id="ga-go">▶ Strom ein</button><button type="button" class="btn small secondary" id="ga-0">↺ Neue Halter</button></div>
     <div class="readout" id="ga-out"></div>`;
   function draw(){
     const M = METAL[metal], d = (rev ? -1 : 1)*M.k*J*t;
-    g.replaceChildren();
-    const el2 = []; for(let k=0;k<6;k++){ const s = es + k*30; el2.push(along(wire2, rev ? -s : s)); el2.push(along(wire1, rev ? s : -s)); }
-    bath(g, defs, {metal, d, rev, ions, el:run ? el2 : []});
+    g.replaceChildren(); galvScene(g, K, {metal, d, rev, ions, on:run, J, t});
+    galvLoupe(g, K, 358, 222, 52, M, d, rev, li);
     $("#ga-jv").textContent = fz(J, 1) + " A/dm²"; $("#ga-tv").textContent = Math.round(t) + " min"; $("#ga-t").value = Math.round(t);
     $("#ga-go").textContent = run ? "⏸ Strom aus" : "▶ Strom ein";
     $("#ga-out").innerHTML = rev
-      ? `<span>Achtung</span><b>Bauteil am Pluspol: Es gibt selbst Metallionen ab und wird abgetragen (${fz(-d, 1)} µm). So wird nicht beschichtet.</b>`
-      : `<span>Metall</span><b>${M.n} (${M.ion})</b><span>Stromdichte · Zeit</span><b>${fz(J, 1)} A/dm² · ${Math.round(t)} min</b><span>Schichtdicke (Fläche)</span><b>${fz(d, 1)} µm</b><span>Kanten und Ecken</span><b>dicker als auf der Fläche</b>`;
+      ? `<span>Achtung</span><b>Halter am Pluspol: Er gibt selbst Metallionen ab und wird abgetragen (${fz(-d, 1)} µm). So wird nicht beschichtet.</b>`
+      : `<span>Metall</span><b>${M.n} (${M.ion})</b><span>Stromdichte · Zeit</span><b>${fz(J, 1)} A/dm² · ${Math.round(t)} min</b><span>Schichtdicke (Fläche)</span><b>${fz(d, 1)} µm</b><span>Kanten und Ecken</span><b>dicker als auf der Fläche (stärkeres Feld)</b>`;
   }
   onSeg($("#ga-m"), v => { metal = v; t = 0; draw(); });
   onSeg($("#ga-p"), v => { rev = v === "1"; t = 0; draw(); });
@@ -2909,22 +3203,22 @@ function simGA(){
   $("#ga-go").onclick = () => { run = !run; if(run){ if(t >= 60) t = 0; A.start(); } draw(); };
   $("#ga-0").onclick = () => { t = 0; run = false; draw(); };
   const A = anim(host, dt => { if(!run) return;
-    t = Math.min(60, t + dt*4); es += dt*40;
-    ions.forEach(q => { const v = (18 + 12*J)*dt; if(!rev){ q.x += v; if(q.x > 252){ q.x = 106; q.y = 110 + R()*150; } } else { q.x -= v; if(q.x < 104){ q.x = 250; q.y = 140 + R()*120; } } q.y += (R() - .5)*1.2; });
+    t = Math.min(60, t + dt*4);
+    ions.forEach(q => { const tx = 160, v = (14 + 10*J)*dt*(rev ? -1 : 1); q.x += q.x < tx ? v : -v; if(Math.abs(q.x - tx) < 6 || q.x < 78 || q.x > 236){ q.x = R() < .5 ? 82 + R()*12 : 218 + R()*12; q.y = 150 + R()*120; } });
+    li.forEach(q => { q.x -= dt*.25*(rev ? -1 : 1)*(J/2); if(!rev && q.x < -.05){ q.x = .2 + R()*.6; q.y = -.75 + R()*.5; } if(rev && q.x > .9){ q.x = -.1; q.y = -.2 + R()*.3; } });
     if(t >= 60) run = false; draw(); });
   draw();
 }
-FIG["le-galv"] = h => { const {svg, defs} = root(h, 420, 300, "Galvanikbad: Bauteil am Minuspol, Anode am Pluspol"); const mk = arrowDefs(defs, "var(--err)");
-  const R = rng(9); bath(svg, defs, {metal:"ni", d:16, ions:Array.from({length:9}, () => ({x:112 + R()*130, y:150 + R()*110}))});
-  arrowLine(svg, 150, 214, 238, 214, "var(--err)", 2, mk); T(svg, 194, 206, "Ionen wandern", {"text-anchor":"middle", fill:"var(--err)"});
-  T(svg, 286, 200, "Schicht", {}); lead(svg, 284, 194, 272, 180); };
-FIG["a6-bad"] = h => { const {svg, defs} = root(h, 420, 300, "Halter im Nickelbad"); bath(svg, defs, {metal:"ni", d:8, label:false});
-  T(svg, 176, 176, "2 A/dm² · 20 min", {"text-anchor":"middle", cls:"lbl"}); T(svg, 176, 198, "→ 8 µm Nickel", {"text-anchor":"middle", cls:"lbl"}); };
+FIG["le-galv"] = h => { const {svg, K} = root(h, 420, 310, "Galvanikanlage: Halter am Minuspol, Anodenkörbe am Pluspol");
+  const R = rng(9); galvScene(svg, K, {metal:"ni", d:16, ions:Array.from({length:14}, () => ({x:84 + R()*140, y:150 + R()*120})), on:true, J:2, t:20});
+  galvLoupe(svg, K, 358, 222, 52, METAL.ni, 16, false, [{x:.35, y:-.6},{x:.6, y:-.35},{x:.8, y:-.7}]); };
+FIG["a6-bad"] = h => { const {svg, K} = root(h, 420, 310, "Halter im Nickelbad, 2 A/dm², 20 min"); galvScene(svg, K, {metal:"ni", d:8, on:true, J:2, t:20}); };
+FIG["zx-2"] = h => { const {svg, K} = root(h, 420, 150, "Schrauben für die Zinkschicht"); FT.table(svg, K, 0, 0, 420, 150);
+  const R = rng(2); for(let k=0;k<7;k++) FT.screw(svg, K, {x:24 + (k % 4)*98 + R()*8, y:34 + Math.floor(k/4)*58 + R()*6, l:62, d:16}); TL(svg, 210, 140, "Probelauf: 10 min → 5,7 µm Zink", {"text-anchor":"middle"}); };
 
 /* =====================================================================
    Station 3: Härterei
    ===================================================================== */
-/* Temperaturverläufe: [x (0…5, Zeit nicht maßstäblich), T in °C, Ort (o Ofen, b Becken, a Anlassofen, l Luft, n Nitrierofen), Abschnitt] */
 const PROF = {
   h:{w:[[0,20,"o"],[1,840,"o","Erwärmen"],[2,840,"o","Halten"],[2.2,30,"b","Abschrecken"],[5,20,"b",""]],
      l:[[0,20,"o"],[1,840,"o","Erwärmen"],[2,840,"o","Halten"],[4.4,40,"l","an Luft abkühlen"],[5,20,"l",""]]},
@@ -2932,52 +3226,56 @@ const PROF = {
      l:[[0,20,"o"],[1,840,"o","Erwärmen"],[2,840,"o","Halten"],[3,60,"l","an Luft"],[3.5,600,"a","Anlassen"],[4.2,600,"a",""],[5,20,"a",""]]},
   n:{w:[[0,20,"n"],[.8,520,"n","Erwärmen"],[4.2,520,"n","viele Stunden halten"],[5,30,"n","langsam abkühlen"]]}
 };
-/* Ergebnis relativ (0…100): Randhärte, Kernhärte, Zähigkeit, Verzug (Text) – qualitative Beispielwerte */
-const RES = {
-  ref:[25, 25, 70, "–"],
-  hw:[90, 85, 10, "hoch (Abschrecken)"], hl:[30, 28, 66, "gering, aber kaum härter"],
-  vw:[55, 52, 82, "mittel (Abschrecken)"], vl:[27, 26, 70, "gering, aber kaum fester"],
-  nw:[100, 50, 76, "sehr gering"]
-};
+const RES = { ref:[25, 25, 70, "–"], hw:[90, 85, 10, "hoch (Abschrecken)"], hl:[30, 28, 66, "gering, aber kaum härter"],
+  vw:[55, 52, 82, "mittel (Abschrecken)"], vl:[27, 26, 70, "gering, aber kaum fester"], nw:[100, 50, 76, "sehr gering"] };
 const hcol = v => mix("#e3e7eb", "#22303f", v/100);
-const heatCol = T => T < 300 ? "#8d97a1" : T < 550 ? mix("#8d97a1", "#7a3b2e", (T-300)/250) : T < 760 ? mix("#7a3b2e", "#d9471c", (T-550)/210) : mix("#d9471c", "#ffb347", clamp((T-760)/120, 0, 1));
-function profAt(P, x){ for(let i=1;i<P.length;i++) if(x <= P[i][0]){ const a = P[i-1], b = P[i], u = (x - a[0])/(b[0] - a[0] || 1); return {T:lerp(a[1], b[1], u), loc:b[2], seg:b[3] || ""}; } const L = P[P.length-1]; return {T:L[1], loc:L[2], seg:""}; }
-function wbScene(g, defs, P, p, o){
-  o = o || {}; g.replaceChildren();
-  const s = profAt(P, p), nitr = P[0][2] === "n";
-  /* Stationen */
-  const box = (x, w, lab, on) => { add(g, "rect", {x, y:16, width:w, height:118, rx:8, fill:"var(--surface2)", stroke:on ? "var(--blue)" : "var(--border)", "stroke-width":on ? 2.5 : 1.5}); T(g, x + w/2, 32, lab, {"text-anchor":"middle"}); };
-  box(6, 128, nitr ? "Nitrierofen, NH₃" : "Härteofen", s.loc === "o" || s.loc === "n");
-  box(146, 128, o.med === "l" ? "Luft (Gestell)" : "Abschreckbecken", s.loc === "b" || s.loc === "l");
-  box(286, 128, "Anlassofen", s.loc === "a");
-  if(o.med !== "l") add(g, "rect", {x:152, y:76, width:116, height:54, rx:4, fill:lin(defs, WATER)});
-  if((s.loc === "o" || s.loc === "n") && s.T > 300) add(g, "rect", {x:10, y:40, width:120, height:90, rx:6, fill:"#ff6a00", opacity:.12 + .2*clamp((s.T - 300)/600, 0, 1)});
-  if(s.loc === "a" && s.T > 300) add(g, "rect", {x:290, y:40, width:120, height:90, rx:6, fill:"#ff6a00", opacity:.12 + .15*clamp((s.T - 300)/400, 0, 1)});
-  const cx = s.loc === "o" || s.loc === "n" ? 70 : s.loc === "b" || s.loc === "l" ? 210 : 350, cy = s.loc === "b" ? 102 : 84;
-  const bent = o.bent ? 4 : 0, col = heatCol(s.T);
-  add(g, "path", {d:`M${cx-44},${cy-8} Q${cx},${cy-8+bent*2} ${cx+44},${cy-8} L${cx+44},${cy+8} Q${cx},${cy+8+bent*2} ${cx-44},${cy+8} Z`, fill:s.T < 300 ? lin(defs, STEEL) : col, stroke:"#3d454d", "stroke-width":1});
-  if(s.loc === "b" && s.T > 120) for(let k=0;k<8;k++) add(g, "circle", {cx:cx - 40 + k*11, cy:cy - 14 - ((p*300 + k*13) % 22), r:3, fill:"none", stroke:"#2c7fb8"});
-  if(nitr && s.seg.startsWith("viele")) for(let k=0;k<16;k++){ const a = (k*47 + p*80) % 100 / 100; add(g, "circle", {cx:cx - 42 + (k*29 % 84), cy:lerp(48, cy - 11, a), r:2.6, fill:"var(--blue)"}); }
-  if(s.seg) T(g, 210, 150, s.seg + " · " + Math.round(s.T) + " °C", {"text-anchor":"middle", cls:"lbl"});
+function profAt(P0, x){ for(let i=1;i<P0.length;i++) if(x <= P0[i][0]){ const a = P0[i-1], b = P0[i], u = (x - a[0])/(b[0] - a[0] || 1); return {T:lerp(a[1], b[1], u), loc:b[2], seg:b[3] || "", u, from:a[2]}; } const L = P0[P0.length-1]; return {T:L[1], loc:L[2], seg:"", u:1, from:L[2]}; }
+const STX = {o:72, n:210, b:210, l:210, a:348};
+function wbScene(g, K, P0, p, o){
+  o = o || {}; FT.hall(g, K, 0, 0, 420, 200, {floor:.9});
+  const s = profAt(P0, p), nitr = P0[0][2] === "n";
+  add(g, "rect", {x:6, y:8, width:408, height:6, rx:3, fill:K.h("steel"), stroke:"#2f363c", "stroke-width":.6});
+  if(nitr){
+    const on = s.seg.startsWith("viele") ? 1 : s.T > 300 ? .5 : 0;
+    FT.plasmaWindow(g, K, {cx:210, cy:96, r:56, inside:gi => {
+      [[-32, 0], [0, -6], [32, 0]].forEach(([dx, dy]) => { const cx = 210 + dx, d = `M${cx - 9},${146 + dy} L${cx - 9},${76 + dy} L${cx - 13},${70 + dy} L${cx + 13},${70 + dy} L${cx + 9},${76 + dy} L${cx + 9},${146 + dy} Z`;
+        if(on > 0) FT.plasmaPart(gi, K, d, on); else add(gi, "path", {d, fill:K.v("steel"), stroke:"#2f363c"}); }); }});
+    TL(g, 16, 40, "Nitrierofen mit Sichtfenster", {}); TL(g, 300, 40, "Gas mit Stickstoff", {}); add(g, "path", {d:"M330,48 L330,70 L290,70", fill:"none", stroke:"#8d969e", "stroke-width":6});
+  } else {
+    const inO = s.loc === "o", inA = s.loc === "a", x = lerp(STX[s.from] ?? STX[s.loc], STX[s.loc], clamp(s.u/.25, 0, 1));
+    FT.furnace(g, K, {x:8, y:30, w:128, h:132, T:inO ? s.T : 20, door:inO ? .85 : 0, label:"Härteofen", inside:(gi, c) => { if(inO) FT.shaftH(gi, K, {x:c.ox + 10, y:c.oy + c.oh - 22, l:c.ow - 22, d:16, fill:K.hot(s.T, "h"), chamfer:true}); }});
+    if(o.med === "l"){ add(g, "rect", {x:156, y:120, width:108, height:8, rx:2, fill:K.h("steel"), stroke:"#2f363c"}); [160, 256].forEach(xx => add(g, "rect", {x:xx, y:128, width:6, height:44, fill:K.v("steel")})); TL(g, 210, 46, "Gestell an Luft", {"text-anchor":"middle"}); }
+    else FT.basin(g, K, {x:150, y:84, w:120, h:90, medium:"w", label:"Abschreckbecken", steam:s.loc === "b" && s.T > 100 ? clamp((s.T - 60)/400, 0, 1) : 0, t:p});
+    FT.furnace(g, K, {x:284, y:30, w:128, h:132, T:inA ? s.T : 20, door:inA ? .85 : 0, label:"Anlassofen", inside:(gi, c) => { if(inA) FT.shaftH(gi, K, {x:c.ox + 10, y:c.oy + c.oh - 22, l:c.ow - 22, d:16, fill:K.hot(s.T, "h"), chamfer:true}); }});
+    if(!inO && !inA){ const y = s.loc === "b" ? 140 : s.loc === "l" ? 112 : 70;
+      add(g, "line", {x1:x, y1:14, x2:x, y2:y - 10, stroke:"#4a525a", "stroke-width":2, "stroke-dasharray":"3 2"});
+      FT.shaftH(g, K, {x:x - 44, y, l:88, d:16, fill:K.hot(s.T, "h"), chamfer:true});
+      if(s.loc === "b" && s.T > 100){ const R = rng(Math.floor(p*40)); for(let k=0;k<10;k++) add(g, "circle", {cx:x - 40 + R()*80, cy:y - 10 - R()*14, r:2 + R()*2, fill:"none", stroke:"#ffffff", "stroke-width":1}); } }
+  }
+  if(s.seg) TL(g, 210, 192, s.seg + " · " + Math.round(s.T) + " °C", {"text-anchor":"middle", big:true});
 }
-function wbDiag(g, P, p, o){
-  o = Object.assign({x0:40, x1:252, y0:330, y1:182}, o);
-  const X = x => lerp(o.x0, o.x1, x/5), Y = T => lerp(o.y0, o.y1, T/1000);
-  if(o.grid !== false) [0, 200, 400, 600, 800, 1000].forEach(tv => { add(g, "line", {x1:o.x0, x2:o.x1, y1:Y(tv), y2:Y(tv), class:"grid"}); T(g, o.x0 - 4, Y(tv) + 5, tv, {"text-anchor":"end"}); });
-  add(g, "line", {x1:o.x0, x2:o.x1, y1:o.y0, y2:o.y0, class:"axis"}); add(g, "line", {x1:o.x0, x2:o.x0, y1:o.y0, y2:o.y1 - 6, class:"axis"});
-  T(g, o.x0 + 2, o.y1 - 10, "T in °C", {}); T(g, o.x1, o.y0 + 18, "Zeit (nicht maßstäblich) →", {"text-anchor":"end"});
-  const pts = []; for(let x=0; x<=p + 1e-9; x+=.02) pts.push([X(x), Y(profAt(P, x).T)]);
-  if(pts.length > 1) add(g, "polyline", {points:pts.map(q => q.map(z=>z.toFixed(1)).join(",")).join(" "), fill:"none", stroke:o.col || "var(--err)", "stroke-width":o.w || 2.6});
-  if(o.dot !== false && pts.length) add(g, "circle", {cx:pts[pts.length-1][0], cy:pts[pts.length-1][1], r:5, fill:o.col || "var(--err)"});
+function wbDiag(g, P0, p, o){
+  o = Object.assign({x0:40, x1:252, y0:360, y1:224}, o);
+  const X = x => lerp(o.x0, o.x1, x/5), Y = Tv => lerp(o.y0, o.y1, Tv/1000);
+  if(o.grid !== false){ [0, 200, 400, 600, 800, 1000].forEach(tv => { add(g, "line", {x1:o.x0, x2:o.x1, y1:Y(tv), y2:Y(tv), class:"grid"}); T(g, o.x0 - 4, Y(tv) + 5, tv, {"text-anchor":"end"}); });
+    add(g, "line", {x1:o.x0, x2:o.x1, y1:o.y0, y2:o.y0, class:"axis"}); add(g, "line", {x1:o.x0, x2:o.x0, y1:o.y0, y2:o.y1 - 6, class:"axis"});
+    T(g, o.x0 + 2, o.y1 - 10, "T in °C", {}); T(g, o.x1, o.y0 + 18, "Zeit (nicht maßstäblich) →", {"text-anchor":"end"}); }
+  const pts = []; for(let x=0; x<=p + 1e-9; x+=.02) pts.push([X(x), Y(profAt(P0, x).T)]);
+  if(pts.length > 1) add(g, "polyline", {points:pts.map(q => q.map(z=>z.toFixed(1)).join(",")).join(" "), fill:"none", stroke:o.col || "#d4432c", "stroke-width":o.w || 2.6});
+  if(o.dot !== false && pts.length) add(g, "circle", {cx:pts[pts.length-1][0], cy:pts[pts.length-1][1], r:5, fill:o.col || "#d4432c"});
 }
-function section(g, cx, cy, r, key, lab){
-  const v = RES[key]; add(g, "circle", {cx, cy, r, fill:hcol(v[1]), stroke:"#3d454d"});
-  if(key[0] === "n") add(g, "circle", {cx, cy, r:r - 3, fill:"none", stroke:hcol(v[0]), "stroke-width":6});
-  if(lab) T(g, cx, cy + r + 20, lab, {"text-anchor":"middle"});
+/* Schliffbild: eingebettete Probe mit polierter Schnittfläche, Härte als Ätzfarbe (dunkel = hart) */
+function schliff(g, K, cx, cy, r, key, lab){
+  const v = key ? RES[key] : RES.ref;
+  add(g, "circle", {cx, cy, r:r + 14, fill:K.r("einb", [[0,"#4b4f5a"],[1,"#15171c"]], .35, .3, .9), filter:K.shadow()});
+  add(g, "circle", {cx, cy, r, fill:hcol(v[1]), stroke:"#2b3238"});
+  if(key && key[0] === "n") add(g, "circle", {cx, cy, r:r - 2.5, fill:"none", stroke:hcol(v[0]), "stroke-width":5});
+  add(g, "ellipse", {cx:cx - r*.3, cy:cy - r*.42, rx:r*.45, ry:r*.16, fill:"#ffffff", opacity:.22, transform:`rotate(-25 ${cx} ${cy})`});
+  if(lab) T(g, cx, cy + r + 34, lab, {"text-anchor":"middle", cls:"lbl"});
 }
 function simWB(){
   const host = $("#fig-wb"), ctrl = $("#ctrl-wb"); if(!host) return;
-  const {svg, defs} = root(host, 420, 350, "Härterei: Bolzen durchläuft Ofen, Abschreckbecken und Anlassofen; darunter Temperaturverlauf und Querschnitt");
+  const {svg, K} = root(host, 420, 384, "Härterei: Bolzen durchläuft Härteofen, Abschreckbecken und Anlassofen; darunter Temperaturverlauf und Schliffbild");
   const gs = add(svg, "g"), gd = add(svg, "g");
   let pr = "h", med = "w", p = 0, run = false;
   ctrl.innerHTML = `${segs("wb-p", [["h","Härten"],["v","Vergüten"],["n","Nitrieren"]], pr)}
@@ -2986,69 +3284,58 @@ function simWB(){
     <div class="bars" id="wb-bars"></div><div class="readout" id="wb-out"></div>`;
   const key = () => pr + (pr === "n" ? "w" : med);
   function draw(){
-    const P = PROF[pr][pr === "n" ? "w" : med], done = p >= 5, k = key();
-    wbScene(gs, defs, P, p, {med:pr === "n" ? "w" : med, bent:done && med === "w" && pr !== "n"});
-    gd.replaceChildren(); wbDiag(gd, P, p, {});
-    T(gd, 340, 190, "Querschnitt", {"text-anchor":"middle"});
-    if(done) section(gd, 340, 260, 50, k, ""); else { add(gd, "circle", {cx:340, cy:260, r:50, fill:hcol(25), stroke:"#3d454d"}); T(gd, 340, 266, "?", {"text-anchor":"middle", cls:"lbl"}); }
+    const P0 = PROF[pr][pr === "n" ? "w" : med], done = p >= 5, k = key();
+    gs.replaceChildren(); wbScene(gs, K, P0, p, {med:pr === "n" ? "w" : med});
+    gd.replaceChildren(); wbDiag(gd, P0, p, {});
+    T(gd, 340, 232, "Schliffbild", {"text-anchor":"middle"});
+    schliff(gd, K, 340, 298, 44, done ? k : null, "");
+    if(!done) TL(gd, 340, 304, "?", {"text-anchor":"middle", big:true});
     const v = done ? RES[k] : RES.ref, r = RES.ref;
     const bar = (lab, a, b) => `<div class="barrow"><span>${lab}</span><div><div class="bb ref" title="unbehandelt"><span style="width:${b}%"></span></div><div class="bb" style="margin-top:3px"><span style="width:${a}%"></span></div></div><span class="small">${done ? a : "–"}</span></div>`;
     $("#wb-bars").innerHTML = `<p class="small muted" style="margin:0">grau: unbehandelt · blau: nach der Behandlung (Beispielwerte 0 bis 100)</p>${bar("Härte am Rand", v[0], r[0])}${bar("Härte im Kern", v[1], r[1])}${bar("Zähigkeit", v[2], r[2])}`;
-    $("#wb-out").innerHTML = `<span>Verzugsgefahr</span><b>${done ? v[3] : "–"}</b><span>Hinweis</span><b>${!done ? "Starte den Durchlauf." : k === "hw" ? "Sehr hart, aber spröde. Meist wird danach noch niedrig angelassen." : k === "vw" ? "Fest und zäh im ganzen Querschnitt." : k === "nw" ? "Nur die Randschicht ist sehr hart, der Kern bleibt zäh (Nitrierstahl, vorher vergütet)." : "Zu langsam abgekühlt: Der Stahl wird kaum härter."}</b>`;
+    $("#wb-out").innerHTML = `<span>Verzugsgefahr</span><b>${done ? v[3] : "–"}</b><span>Schliffbild</span><b>${!done ? "Starte den Durchlauf." : k === "hw" ? "Dunkel bis in den Kern: sehr hart, aber spröde. Meist wird danach noch niedrig angelassen." : k === "vw" ? "Gleichmäßig mittel: fest und zäh im ganzen Querschnitt." : k === "nw" ? "Nur ein dünner dunkler Rand: harte Randschicht, zäher Kern (Nitrierstahl, vorher vergütet)." : "Hell: zu langsam abgekühlt, der Stahl wird kaum härter."}</b>`;
     $("#wb-go").disabled = run;
   }
   onSeg($("#wb-p"), v => { pr = v; p = 0; run = false; $("#wb-m").style.display = v === "n" ? "none" : ""; draw(); });
   onSeg($("#wb-m"), v => { med = v; p = 0; run = false; draw(); });
   $("#wb-go").onclick = () => { if(p >= 5) p = 0; run = true; A.start(); draw(); };
   $("#wb-0").onclick = () => { p = 0; run = false; draw(); };
-  const A = anim(host, dt => { if(!run) return; p = Math.min(5, p + dt*.75); if(p >= 5) run = false; draw(); });
+  const A = anim(host, dt => { if(!run) return; p = Math.min(5, p + dt*.55); if(p >= 5) run = false; draw(); });
   draw();
 }
 FIG["le-wb"] = h => { const {svg} = root(h, 420, 250, "Temperaturverläufe beim Härten, Vergüten und Nitrieren");
   const g = add(svg, "g", {transform:"translate(0,-170)"});
-  [["v", "var(--blue)", "Vergüten", 5], ["n", "var(--ok)", "Nitrieren", 2.6], ["h", "var(--err)", "Härten", 2.2]].forEach(([k, c, n, w], i) => {
+  [["v", "#2f7fc0", "Vergüten", 5], ["n", "#2f8f55", "Nitrieren", 2.6], ["h", "#d4432c", "Härten", 2.2]].forEach(([k, c, n, w], i) => {
     wbDiag(g, PROF[k].w, 5, {col:c, dot:false, x0:46, x1:300, y0:390, y1:190, w, grid:i === 0});
-    add(svg, "line", {x1:316, x2:340, y1:40 + i*26, y2:40 + i*26, stroke:c, "stroke-width":3}); T(svg, 346, 45 + i*26, n, {});
-  });
-  T(svg, 316, 140, "Abschrecken:", {}); T(svg, 316, 160, "steiler Abfall", {});
-  T(svg, 214, 92, "Anlassen", {"text-anchor":"middle", fill:"var(--blue)"});
-};
-FIG["le-rand"] = h => { const {svg} = root(h, 420, 160, "Querschnitte nach Härten, Vergüten, Nitrieren");
-  section(svg, 70, 64, 46, "hw", "gehärtet"); section(svg, 210, 64, 46, "vw", "vergütet"); section(svg, 350, 64, 46, "nw", "nitriert"); };
-FIG["le-nitr"] = h => { const {svg, defs} = root(h, 420, 210, "Nitrieren: Stickstoff dringt in die Randschicht ein"); const R = rng(17);
-  add(svg, "rect", {x:14, y:70, width:262, height:124, fill:lin(defs, [[0, hcol(95)],[.18, hcol(60)],[.3, hcol(45)],[1, hcol(45)]])});
-  for(let k=0;k<32;k++) add(svg, "circle", {cx:18 + R()*254, cy:36 + R()*28, r:3, fill:"var(--blue)"});
-  for(let k=0;k<44;k++) add(svg, "circle", {cx:18 + R()*254, cy:74 + Math.pow(R(), 2.2)*32, r:2.6, fill:"#8cc8ee"});
-  T(svg, 14, 22, "Stickstoff aus dem Gas, 500 bis 570 °C", {});
-  add(svg, "path", {d:"M282,70 L290,70 L290,108 L282,108", fill:"none", stroke:"var(--ink)", "stroke-width":1.5});
-  T(svg, 298, 86, "Randschicht:", {}); T(svg, 298, 104, "sehr hart", {cls:"lbl"});
-  T(svg, 298, 150, "Kern:", {}); T(svg, 298, 168, "unverändert", {cls:"lbl"}); T(svg, 298, 186, "zäh", {cls:"lbl"}); };
+    add(svg, "line", {x1:316, x2:340, y1:40 + i*26, y2:40 + i*26, stroke:c, "stroke-width":3}); T(svg, 346, 45 + i*26, n, {}); });
+  T(svg, 316, 140, "Abschrecken:", {}); T(svg, 316, 160, "steiler Abfall", {}); T(svg, 214, 92, "Anlassen", {"text-anchor":"middle"}); };
+FIG["le-rand"] = h => { const {svg, K} = root(h, 420, 180, "Schliffbilder nach Härten, Vergüten, Nitrieren: dunkel = hart");
+  schliff(svg, K, 70, 66, 42, "hw", "gehärtet"); schliff(svg, K, 210, 66, 42, "vw", "vergütet"); schliff(svg, K, 350, 66, 42, "nw", "nitriert"); };
+FIG["le-nitr"] = h => { const {svg, K} = root(h, 420, 262, "Nitrieren: Bauteile im Plasma, Lupe auf die Randschicht");
+  FT.hall(svg, K, 0, 0, 420, 262, {floor:.92});
+  FT.plasmaWindow(svg, K, {cx:112, cy:116, r:68, inside:gi => { [[-38, 4], [0, -4], [38, 4]].forEach(([dx, dy]) => { const cx = 112 + dx; FT.plasmaPart(gi, K, `M${cx - 11},${176 + dy} L${cx - 11},${84 + dy} L${cx - 15},${78 + dy} L${cx + 15},${78 + dy} L${cx + 11},${84 + dy} L${cx + 11},${176 + dy} Z`, 1); }); }});
+  const R = rng(17);
+  FT.loupe(svg, K, {cx:324, cy:112, r:76, tx:150, ty:120, tr:10}, lg => {
+    add(lg, "rect", {x:240, y:30, width:170, height:170, fill:"#2a1438"});
+    add(lg, "rect", {x:240, y:110, width:170, height:96, fill:K.g("nit", [[0, hcol(95)],[.25, hcol(62)],[.45, hcol(48)],[1, hcol(48)]])});
+    for(let k=0;k<26;k++) add(lg, "circle", {cx:256 + R()*140, cy:48 + R()*54, r:3.4, fill:"#7fc4ff"});
+    for(let k=0;k<40;k++) add(lg, "circle", {cx:256 + R()*140, cy:114 + Math.pow(R(), 2.2)*40, r:2.8, fill:"#a8d8ff"});
+    TL(lg, 324, 72, "Stickstoff", {"text-anchor":"middle"}); TL(lg, 324, 140, "harte Randschicht", {"text-anchor":"middle"}); TL(lg, 324, 176, "zäher Kern", {"text-anchor":"middle"}); });
+  TL(svg, 324, 214, "Lupe: Randschicht", {"text-anchor":"middle"}); };
 
 /* =====================================================================
-   Station 4: Schneiden, Honen, Läppen
+   Station 4: Werkzeuge, Honen, Läppen
    ===================================================================== */
-FIG["le-schneide"] = h => { const {svg, defs} = root(h, 420, 210, "Bestimmte Schneide (Keil) und unbestimmte Schneide (Schleifkörner)"); const R = rng(4);
-  add(svg, "rect", {x:10, y:120, width:190, height:60, fill:lin(defs, STEEL)});
-    add(svg, "path", {d:"M96,120 Q100,92 84,74 Q76,66 86,58 L104,66 Q114,86 112,120 Z", fill:C_CHIP, stroke:"#8a6a2a"});
-  add(svg, "path", {d:"M112,120 L170,20 L196,34 L128,124 Z", fill:lin(defs, STEEL, 0,0,1,0), stroke:"#3d454d"});
-  T(svg, 100, 200, "bestimmt: Keil", {"text-anchor":"middle", cls:"lbl"});
-  add(svg, "path", {d:"M230,40 A170,170 0 0 1 410,40 L410,70 A170,170 0 0 0 230,70 Z", fill:"#9a8f7d"});
-  for(let k=0;k<70;k++){ const x = 236 + R()*170, y = 44 + R()*30, s = 2 + R()*4; add(svg, "polygon", {points:`${x},${y-s} ${x+s},${y+s*.4} ${x-s*.6},${y+s}`, fill:"#e8e2d6", stroke:"#5b5245", "stroke-width":.5}); }
-  add(svg, "rect", {x:230, y:120, width:180, height:60, fill:lin(defs, STEEL)});
-  T(svg, 320, 200, "unbestimmt: viele Körner", {"text-anchor":"middle", cls:"lbl"}); T(svg, 320, 104, "Schleifscheibe (Ausschnitt)", {"text-anchor":"middle"}); };
-function honSide(g, defs, y, rot, o){
-  o = o || {};
-  add(g, "rect", {x:30, y:30, width:14, height:280, fill:lin(defs, STEEL, 0,0,1,0)}); add(g, "rect", {x:126, y:30, width:14, height:280, fill:lin(defs, STEEL, 0,0,1,0)});
-  add(g, "line", {x1:85, x2:85, y1:0, y2:y - 34, stroke:"#5b6670", "stroke-width":10});
-  add(g, "rect", {x:60, y:y - 36, width:50, height:72, rx:4, fill:"#6f7b85"});
-  const sh = (rot % 1);
-  [[46, 0], [110, .5]].forEach(([x, ph]) => { const b = .55 + .45*Math.cos(2*Math.PI*(sh + ph)); add(g, "rect", {x, y:y - 30, width:14, height:60, rx:2, fill:mix("#5c5446", "#d8cfbf", b)}); });
-  if(o.arrows){ const mk = arrowDefs(defs, "var(--err)");
-    add(g, "path", {d:"M62,14 A24,7 0 1 0 108,14", fill:"none", stroke:"var(--err)", "stroke-width":2, "marker-end":mk}); T(g, 120, 18, "Drehen", {fill:"var(--err)"});
-    arrowLine(g, 152, 150, 152, 110, "var(--err)", 2, mk); arrowLine(g, 152, 170, 152, 210, "var(--err)", 2, mk); T(g, 160, 165, "Hub", {fill:"var(--err)"}); }
-}
+FIG["le-schneide"] = h => { const {svg, K} = root(h, 420, 250, "Werkzeuge auf dem Holztisch: bestimmte und unbestimmte Schneiden");
+  FT.table(svg, K, 0, 0, 420, 250);
+  FT.drill(svg, K, {x:30, y:46, l:150, d:14}); FT.cutter(svg, K, {cx:62, cy:128, r:36, z:20, shadow:true}); FT.chisel(svg, K, {x:150, y:196, beta:40, w:18, h:104, blade:34, shadow:true});
+  add(svg, "rect", {x:16, y:222, width:178, height:12, fill:K.h("steel"), stroke:"#2f363c"}); let sw = "M16,222"; for(let x=16;x<192;x+=6) sw += ` L${x + 3},216 L${x + 6},222`; add(svg, "path", {d:sw, fill:K.h("steel"), stroke:"#2f363c", "stroke-width":.6});
+  FT.wheel(svg, K, {cx:288, cy:100, r:58, shadow:true}); FT.honTool(svg, K, {x:352, y:146, w:50, h:70, top:110, rot:.1});
+  add(svg, "line", {x1:210, y1:34, x2:210, y2:240, stroke:"#ffffff", "stroke-width":2, "stroke-dasharray":"6 5", opacity:.8});
+  TL(svg, 105, 22, "bestimmte Schneide", {"text-anchor":"middle", big:true}); TL(svg, 315, 22, "unbestimmte Schneide", {"text-anchor":"middle", big:true});
+  TL(svg, 104, 128, "Fräser", {}); TL(svg, 26, 74, "Bohrer", {}); TL(svg, 164, 116, "Meißel", {}); TL(svg, 22, 212, "Säge", {});
+  TL(svg, 288, 178, "Schleifscheibe", {"text-anchor":"middle"}); TL(svg, 377, 236, "Honahle", {"text-anchor":"middle"}); };
 function hatchPath(vu, va, s, X0, W, Y0, H){
-  /* Spuren von 6 Körnern auf der abgewickelten Bohrungswand: x wächst mit v_u, y pendelt mit v_a (Dreieck) */
   const out = [], k = va/vu;
   for(let gI=0; gI<6; gI++){ let d = "", lastX = null;
     for(let u=0; u<=s; u+=3){ const x = X0 + ((u + gI*W/6) % W), yy = (u*k) % (2*H), y = Y0 + (yy < H ? yy : 2*H - yy);
@@ -3056,12 +3343,61 @@ function hatchPath(vu, va, s, X0, W, Y0, H){
     out.push(d); }
   return out;
 }
+function honScene(g, K, vu, va, s, o){
+  o = o || {}; FT.hall(g, K, 0, 0, 420, 320, {floor:.93});
+  const k = va/vu, yS = 178 + 64*Math.sin(s*k/240*Math.PI), x0 = 30, x1 = 190, top = 64, bot = 296;
+  add(g, "rect", {x:x0, y:top, width:x1 - x0, height:bot - top, fill:K.v("steel"), stroke:"#2f363c", filter:K.shadow()});
+  add(g, "rect", {x:x0 + 14, y:top, width:x1 - x0 - 28, height:bot - top, fill:K.g("bore", [[0,"#5d6770"],[.18,"#9aa4ad"],[.5,"#cfd6dc"],[.82,"#9aa4ad"],[1,"#5d6770"]], 1, 0)});
+  const hg = add(g, "g", {"clip-path":clipRect(K, x0 + 14, top, x1 - x0 - 28, bot - top)});
+  hatchPath(vu, va, s, x0 + 14, x1 - x0 - 28, top, bot - top).forEach(d => add(hg, "path", {d, fill:"none", stroke:"#4a525a", "stroke-width":.9, opacity:.6}));
+  [[x0, x0 + 14], [x1 - 14, x1]].forEach(([a, b]) => { add(g, "rect", {x:a, y:top, width:b - a, height:bot - top, fill:"#c4ccd3", stroke:"#2f363c"}); for(let y=top; y<bot - 7; y+=7) add(g, "line", {x1:a, y1:y + 7, x2:b, y2:y, stroke:"#2f363c", "stroke-width":.6}); });
+  FT.honTool(g, K, {x:x0 + 16, y:yS - 40, w:x1 - x0 - 32, h:80, top:0, rot:s/180});
+  const mk = arrowDefs(K.defs, "#d4432c");
+  add(g, "path", {d:"M84,30 A26,8 0 1 0 136,30", fill:"none", stroke:"#d4432c", "stroke-width":2.4, "marker-end":mk}); TC(g, 142, 36, "Drehen", "#b3301c");
+  arrowLine(g, 206, 160, 206, 122, "#d4432c", 2.4, mk); arrowLine(g, 206, 182, 206, 220, "#d4432c", 2.4, mk); TC(g, 214, 176, "Hub", "#b3301c");
+  TL(g, 110, 314, "Zylinderbuchse im Schnitt", {"text-anchor":"middle"});
+}
+function honLoupe(g, K, vu, va, s, cx, cy, r){
+  const k = va/vu;
+  FT.loupe(g, K, {cx, cy, r, tx:110, ty:250, tr:10}, lg => {
+    add(lg, "rect", {x:cx - r, y:cy - r, width:2*r, height:2*r, fill:"#c3cad1"});
+    hatchPath(vu, va, Math.max(s, 0)*2.2, cx - r, 2*r, cy - r, 2*r).forEach(d => add(lg, "path", {d, fill:"none", stroke:"#3d454d", "stroke-width":1.3, opacity:.8}));
+    if(va > 0){ const a = Math.atan(k), L = Math.min(50, 26/Math.sin(a)), vx = cx - 40, vy = cy;
+      add(lg, "path", {d:`M${vx + L*Math.cos(a)},${vy - L*Math.sin(a)} L${vx},${vy} L${vx + L*Math.cos(a)},${vy + L*Math.sin(a)}`, fill:"none", stroke:"#d4432c", "stroke-width":3});
+      TC(lg, vx + 14, vy + 6, "α", "#b3301c"); } });
+  TL(g, cx, cy + r + 22, "Lupe: Kreuzschliff", {"text-anchor":"middle"});
+}
+function lapScene(g, K, lt){
+  FT.hall(g, K, 0, 0, 420, 320, {floor:.93});
+  add(g, "rect", {x:30, y:214, width:360, height:90, rx:6, fill:K.h("blue"), stroke:"#132b40", filter:K.shadow()});
+  add(g, "ellipse", {cx:210, cy:214, rx:176, ry:58, fill:"#2f363c"});
+  add(g, "ellipse", {cx:210, cy:206, rx:170, ry:54, fill:K.r("lap", [[0,"#a9b0b6"],[.7,"#6b7279"],[1,"#454b51"]], .45, .4, .7), stroke:"#2f363c"});
+  [.75, .5].forEach(f => add(g, "ellipse", {cx:210, cy:206, rx:170*f, ry:54*f, fill:"none", stroke:"#4d545a", "stroke-width":1}));
+  for(let i=0;i<12;i++){ const a = i/12*2*Math.PI + lt*.8; add(g, "line", {x1:210 + 40*Math.cos(a), y1:206 + 13*Math.sin(a), x2:210 + 168*Math.cos(a), y2:206 + 53*Math.sin(a), stroke:"#4d545a", "stroke-width":1}); }
+  const rings = [0, 1, 2].map(i => { const a = i/3*2*Math.PI + lt*.35; return [210 + 105*Math.cos(a), 206 + 33*Math.sin(a)]; }).sort((p, q) => p[1] - q[1]);
+  rings.forEach(([x, y]) => { add(g, "ellipse", {cx:x, cy:y, rx:50, ry:17, fill:"none", stroke:K.h("steel"), "stroke-width":8});
+    [[-18, 0], [16, 2]].forEach(([dx, dy]) => FT.cylV(g, K, {x:x + dx*Math.cos(lt) - 11, y:y + dy*.3 + dx*.3*Math.sin(lt) - 8, w:22, h:6, ry:4})); });
+  add(g, "rect", {x:196, y:20, width:28, height:70, rx:4, fill:K.v("steel"), stroke:"#2f363c"}); add(g, "line", {x1:210, y1:90, x2:210, y2:118, stroke:"#8a7a5a", "stroke-width":3});
+  for(let k=0;k<3;k++) add(g, "circle", {cx:210, cy:126 + ((lt*60 + k*20) % 60), r:3, fill:"#8a7a5a"});
+  TL(g, 30, 46, "Läpppaste", {}); TL(g, 30, 64, "(Öl + loses Korn)", {}); TL(g, 210, 300, "Läppscheibe mit Abrichtringen", {"text-anchor":"middle"});
+}
+function lapLoupe(g, K, lt, c, prof, cx, cy, r){
+  FT.loupe(g, K, {cx, cy, r, tx:258, ty:190, tr:10}, lg => {
+    add(lg, "rect", {x:cx - r, y:cy - r, width:2*r, height:2*r, fill:"#d9d4c8"});
+    const s = 2*r/(prof.length - 1), x0 = cx - r, yt = cy - 6 - 4*c;
+    const pts = prof.map((h0, i) => [x0 + i*s, yt + Math.min(h0, c)*5]);
+    add(lg, "path", {d:`M${x0},${cy - r} L${x0 + 2*r},${cy - r} L${x0 + 2*r},${pts[pts.length-1][1]} ` + pts.slice().reverse().map(q => `L${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(" ") + " Z", fill:K.h("steel"), stroke:"#2f363c"});
+    const sy = cy + 28; add(lg, "rect", {x:cx - r, y:sy + 4, width:2*r, height:r, fill:K.h("cast")});
+    for(let k=0;k<12;k++){ const x = x0 + ((k*23 + lt*30) % (2*r)); add(lg, "circle", {cx:x, cy:sy, r:4, fill:"#efe6d2", stroke:"#5b5245", "stroke-width":.8}); }
+    TL(lg, cx - 40, cy - r + 34, "Werkstück", {}); TL(lg, cx - 40, sy + 30, "Scheibe", {}); });
+  TL(g, cx, cy + r + 20, "Lupe: Spalt (überhöht)", {"text-anchor":"middle"});
+}
+const lapProf = () => { const R = rng(31); return Array.from({length:34}, (_, i) => (i % 7 === 3) ? 5 + R() : (i % 5 === 1 ? 3 + R()*1.5 : .2 + R()*2.2)); };
 function simHL(){
   const host = $("#fig-hl"), ctrl = $("#ctrl-hl"); if(!host) return;
-  const {svg, defs} = root(host, 420, 330, "Hon- und Läppstation"); const g = add(svg, "g");
+  const {svg, K} = root(host, 420, 320, "Hon- und Läppstation"); const g = add(svg, "g");
   let mode = "hon", vu = 30, va = 15, s = 0, run = false, c = 6, lt = 0;
-  const R = rng(31), prof = Array.from({length:46}, (_, i) => { const base = .2 + R()*2.2; return (i % 7 === 3) ? 5 + R()*1 : (i % 5 === 1 ? 3 + R()*1.5 : base); });
-  const grains = Array.from({length:15}, (_, i) => ({x:40 + i*24 + R()*8, a:R()*6}));
+  const prof = lapProf();
   ctrl.innerHTML = `${segs("hl-m", [["hon","Honen"],["lap","Läppen"]], mode)}
     <div id="hl-hon"><label>Umfangsgeschwindigkeit $v_u$ (Drehen): <span class="val" id="hl-uv"></span><input type="range" id="hl-u" min="10" max="60" step="5" value="30"></label>
     <label>Hubgeschwindigkeit $v_a$ (auf und ab): <span class="val" id="hl-av"></span><input type="range" id="hl-a" min="0" max="40" step="5" value="15"></label></div>
@@ -3069,28 +3405,12 @@ function simHL(){
     <div class="readout" id="hl-out"></div>`;
   function draw(){
     g.replaceChildren();
-    if(mode === "hon"){
-      const W = 230, H = 250, X0 = 176, Y0 = 44, k = va/vu, yS = 170 + 60*Math.sin(s*k/H*Math.PI);
-      honSide(g, defs, yS, s/120, {arrows:true});
-      add(g, "rect", {x:X0, y:Y0, width:W, height:H, fill:"#c3cad1", stroke:"#5b6670"});
-      hatchPath(vu, va, s, X0, W, Y0, H).forEach(d => add(g, "path", {d, fill:"none", stroke:"#4a525a", "stroke-width":1.1, opacity:.75}));
-      T(g, X0 + W/2, 34, "Bohrungswand, abgewickelt", {"text-anchor":"middle"});
-      const al = 2*Math.atan(k)*180/Math.PI;
-      if(va > 0){ const a = Math.atan(k), Lm = Math.min(44, 14/Math.sin(a)), vx = X0 + 8, vy = 314; add(g, "path", {d:`M${vx + Lm*Math.cos(a)},${vy - Lm*Math.sin(a)} L${vx},${vy} L${vx + Lm*Math.cos(a)},${vy + Lm*Math.sin(a)}`, fill:"none", stroke:"var(--err)", "stroke-width":2}); T(g, vx + 54, vy + 6, "α = " + fz(al) + "°", {fill:"var(--err)", cls:"lbl"}); }
+    if(mode === "hon"){ honScene(g, K, vu, va, s); honLoupe(g, K, vu, va, s, 322, 140, 80);
+      const al = 2*Math.atan(va/vu)*180/Math.PI;
       $("#hl-out").innerHTML = `<span>Umfangsgeschwindigkeit</span><b>${vu} m/min</b><span>Hubgeschwindigkeit</span><b>${va} m/min</b><span>Kreuzungswinkel α</span><b>${va ? fz(al) + "°  (tan(α/2) = v_a/v_u)" : "0°: nur Umfangsrillen, kein Kreuzschliff"}</b>`;
-    } else {
-      const off = (lt*40) % 24, yt = 225 - 5*c, R0 = Math.min(...prof);
-      add(g, "rect", {x:30, y:232, width:360, height:30, fill:lin(defs, CAST)});
-      for(let x=30 - off + 24; x<390; x+=24) add(g, "line", {x1:x, x2:x - 8, y1:236, y2:258, stroke:"#2f3439", "stroke-width":1.2, opacity:.6});
-      T(g, 210, 282, "Läppscheibe (Gusseisen) bewegt sich →", {"text-anchor":"middle"});
-      grains.forEach(q => { const x = 40 + ((q.x - 40 + lt*20) % 340); add(g, "circle", {cx:x, cy:228.5, r:3.5, fill:"#e8e2d6", stroke:"#5b5245", "stroke-width":.8}); add(g, "line", {x1:x, y1:228.5, x2:x + 3*Math.cos(q.a + lt*6), y2:228.5 + 3*Math.sin(q.a + lt*6), stroke:"#5b5245", "stroke-width":1}); });
-      const pts = prof.map((h0, i) => [120 + i*4, yt + Math.min(h0, c)*5]);
-      add(g, "path", {d:`M120,${yt - 70} L300,${yt - 70} L300,${pts[pts.length-1][1]} ` + pts.slice().reverse().map(q => `L${q[0]},${q[1].toFixed(1)}`).join(" ") + " Z", fill:lin(defs, STEEL), stroke:"#3d454d"});
-      const mk = arrowDefs(defs, "var(--err)"); arrowLine(g, 210, yt - 116, 210, yt - 76, "var(--err)", 2.4, mk); T(g, 218, yt - 96, "Andruck", {fill:"var(--err)"});
-      T(g, 308, yt - 30, "Werkstück", {}); T(g, 30, 214, "loses Korn", {});
-      T(g, 30, 30, "Profil stark überhöht", {});
-      $("#hl-out").innerHTML = `<span>Rautiefe Rz (Beispiel)</span><b>ca. ${fz(Math.max(.3, c - R0), 1)} µm</b><span>Was passiert?</span><b>${c > 4.5 ? "Die höchsten Spitzen liegen auf den Körnern und werden zuerst abgetragen." : c > 1 ? "Immer mehr Fläche trägt, die Fläche wird eben." : "Sehr ebene, glatte Fläche: fertig geläppt."}</b>`;
-    }
+    } else { lapScene(g, K, lt); lapLoupe(g, K, lt, c, prof, 332, 90, 70);
+      const R0 = Math.min(...prof);
+      $("#hl-out").innerHTML = `<span>Rautiefe Rz (Beispiel)</span><b>ca. ${fz(Math.max(.3, c - R0), 1)} µm</b><span>Was passiert?</span><b>${c > 4.5 ? "Die höchsten Spitzen liegen auf den Körnern und werden zuerst abgetragen." : c > 1 ? "Immer mehr Fläche trägt, die Fläche wird eben." : "Sehr ebene, glatte Fläche: fertig geläppt."}</b>`; }
     $("#hl-uv").textContent = vu + " m/min"; $("#hl-av").textContent = va + " m/min"; $("#hl-go").textContent = run ? "⏸ Pause" : "▶ Start";
   }
   onSeg($("#hl-m"), v => { mode = v; run = false; $("#hl-hon").style.display = v === "hon" ? "" : "none"; draw(); });
@@ -3099,59 +3419,49 @@ function simHL(){
   $("#hl-go").onclick = () => { run = !run; if(run) A.start(); draw(); };
   $("#hl-0").onclick = () => { s = 0; c = 6; lt = 0; run = false; draw(); };
   const A = anim(host, dt => { if(!run) return;
-    if(mode === "hon"){ s = Math.min(1500, s + dt*vu*6); if(s >= 1500) run = false; }
+    if(mode === "hon"){ s = Math.min(1500, s + dt*vu*5); if(s >= 1500) run = false; }
     else { lt += dt; c = .6 + 5.4*Math.exp(-lt/4); if(c < .65) run = false; }
     draw(); });
   draw();
 }
-FIG["le-hon"] = h => { const {svg, defs} = root(h, 420, 320, "Honahle in einer Bohrung, rechts der Kreuzschliff");
-  honSide(svg, defs, 170, .1, {arrows:true});
-  add(svg, "rect", {x:200, y:44, width:200, height:250, fill:"#c3cad1", stroke:"#5b6670"});
-  hatchPath(30, 15, 1500, 200, 200, 44, 250).forEach(d => add(svg, "path", {d, fill:"none", stroke:"#4a525a", "stroke-width":1.1, opacity:.75}));
-  T(svg, 300, 34, "Kreuzschliff (abgewickelt)", {"text-anchor":"middle"}); T(svg, 85, 318, "Honsteine", {"text-anchor":"middle"}); };
-FIG["le-laepp"] = h => { const {svg, defs} = root(h, 420, 200, "Läppen: lose Körner zwischen Läppscheibe und Werkstück"); const R = rng(12);
-  add(svg, "rect", {x:20, y:140, width:380, height:30, fill:lin(defs, CAST)});
-  for(let k=0;k<22;k++) add(svg, "circle", {cx:30 + k*17 + R()*6, cy:136, r:3.5, fill:"#e8e2d6", stroke:"#5b5245", "stroke-width":.8});
-  let d = "M120,40 L300,40 L300,128"; for(let x=300; x>=120; x-=6) d += ` L${x},${128 - (R() < .15 ? 3 : R()*1.2)}`; add(svg, "path", {d:d + " Z", fill:lin(defs, STEEL), stroke:"#3d454d"});
-  T(svg, 210, 92, "Werkstück", {"text-anchor":"middle", cls:"lbl"}); T(svg, 210, 192, "Läppscheibe mit Läpppaste (lose Körner)", {"text-anchor":"middle"}); };
+FIG["le-hon"] = h => { const {svg, K} = root(h, 420, 320, "Honahle in einer Zylinderbuchse, Lupe auf den Kreuzschliff"); honScene(svg, K, 30, 15, 1500); honLoupe(svg, K, 30, 15, 1500, 322, 140, 80); };
+FIG["le-laepp"] = h => { const {svg, K} = root(h, 420, 320, "Läppmaschine, Lupe auf den Spalt mit losem Korn"); lapScene(svg, K, .6); lapLoupe(svg, K, .6, 4, lapProf(), 332, 90, 70); };
 
 /* ---------- Schneidkeil ---------- */
-function wedgeGeo(beta, F, O){
-  const h = beta*Math.PI/360, FZ = F/(2*Math.sin(h));
-  const nL = [-Math.cos(h), Math.sin(h)], nR = [Math.cos(h), Math.sin(h)];
-  return {h, FZ, nL, nR, E:[O[0], O[1] + F/10]};   /* Maßstab 1 mm ≙ 10 N, 1 px = 1 mm */
+const COL = {F:"#1d4ed8", Z:"#c2410c", wl:"#4b5563", sh:"#a16207"};
+function wedgeGeo(beta, F, O){ const h = beta*Math.PI/360, FZ = F/(2*Math.sin(h)); return {h, FZ, nL:[-Math.cos(h), Math.sin(h)], nR:[Math.cos(h), Math.sin(h)], E:[O[0], O[1] + F/10]}; }
+function keilScene(g, K, beta, P0, o){
+  o = Object.assign({w:30, h:100, block:true}, o);
+  const h = beta*Math.PI/360;
+  if(o.block){ const y0 = P0[1] - 6, hh = Math.tan(h)*16;
+    add(g, "path", {d:`M${P0[0] - 196},${y0} L${P0[0] - hh},${y0} L${P0[0]},${P0[1] + 12} L${P0[0] + hh},${y0} L${P0[0] + 196},${y0} L${P0[0] + 196},${y0 + 60} L${P0[0] - 196},${y0 + 60} Z`, fill:K.wood(), stroke:"#5a3a1a"});
+    add(g, "path", {d:`M${P0[0]},${P0[1] + 12} L${P0[0] - 2},${P0[1] + 28} L${P0[0] + 1},${P0[1] + 44}`, fill:"none", stroke:"#3a240e", "stroke-width":1.4}); }
+  FT.chisel(g, K, {x:P0[0], y:P0[1], beta, w:o.w, h:o.h, blade:o.blade ?? 60, shadow:true});
+  const r = 24; add(g, "path", {d:`M${P0[0] - r*Math.sin(h)},${P0[1] - r*Math.cos(h)} A${r},${r} 0 0 1 ${P0[0] + r*Math.sin(h)},${P0[1] - r*Math.cos(h)}`, fill:"none", stroke:"#1d2226", "stroke-width":1.4});
+  TC(g, P0[0] - 5, P0[1] - r - 4, "β", "#1d2226");
+  if(o.forces){ const mk = arrowDefs(K.defs, COL.Z), l = 50;
+    [[-1, [-Math.cos(h), Math.sin(h)]], [1, [Math.cos(h), Math.sin(h)]]].forEach(([sg, n]) => { const m = [P0[0] + sg*12*Math.sin(h), P0[1] - 12*Math.cos(h)];
+      arrowLine(g, m[0], m[1], m[0] + n[0]*l, m[1] + n[1]*l, COL.Z, 3, mk); TS(g, m[0] + n[0]*l + (sg < 0 ? -30 : 6), m[1] + n[1]*l + 4, "F", "Z", COL.Z); }); }
 }
-function drawWedge(g, defs, beta, P, o){
-  o = Object.assign({len:120, work:true, forces:false, FZ:0}, o);
-  const h = beta*Math.PI/360, L = o.len;
-  if(o.work){ add(g, "rect", {x:P[0] - 190, y:P[1] - 6, width:380, height:56, fill:lin(defs, [[0,"#d9c7a3"],[1,"#b89a6a"]])}); add(g, "path", {d:`M${P[0]-6},${P[1]-6} L${P[0]},${P[1]+10} L${P[0]+6},${P[1]-6} Z`, fill:"var(--bg)"}); }
-  const A = [P[0] - L*Math.sin(h), P[1] - L*Math.cos(h)], B = [P[0] + L*Math.sin(h), P[1] - L*Math.cos(h)];
-  add(g, "path", {d:`M${P[0]},${P[1]} L${A[0]},${A[1]} L${A[0]},${A[1] - 30} L${B[0]},${B[1] - 30} L${B[0]},${B[1]} Z`, fill:lin(defs, STEEL, 0,0,1,0), stroke:"#3d454d", "stroke-width":1.2});
-  const r = 30; add(g, "path", {d:`M${P[0] - r*Math.sin(h)},${P[1] - r*Math.cos(h)} A${r},${r} 0 0 1 ${P[0] + r*Math.sin(h)},${P[1] - r*Math.cos(h)}`, fill:"none", stroke:"var(--ink)", "stroke-width":1.2});
-  T(g, P[0], P[1] - r - 6, "β", {"text-anchor":"middle", cls:"lbl"});
-  if(o.forces){ const mk = arrowDefs(defs, "var(--blue)"), l = o.flen || 46;
-    [[-1, [-Math.cos(h), Math.sin(h)]], [1, [Math.cos(h), Math.sin(h)]]].forEach(([sg, n]) => { const m = [P[0] + sg*16*Math.sin(h), P[1] - 16*Math.cos(h)];
-      arrowLine(g, m[0], m[1], m[0] + n[0]*l, m[1] + n[1]*l, "var(--blue)", 2.6, mk); TS(g, m[0] + n[0]*l + (sg < 0 ? -26 : 6), m[1] + n[1]*l + 4, "F", "Z", {fill:"var(--blue)"}); }); }
-}
-function forcePlan(g, defs, beta, F, O, step, o){
-  o = o || {}; const G = wedgeGeo(beta, F, O), {nL, nR, E, FZ} = G, mkF = arrowDefs(defs, "var(--err)"), mkZ = arrowDefs(defs, "var(--blue)");
+function forcePlan(g, K, beta, F, O, step, o){
+  o = o || {}; const G = wedgeGeo(beta, F, O), {nL, nR, E, FZ} = G, mkF = arrowDefs(K.defs, COL.F), mkZ = arrowDefs(K.defs, COL.Z);
   const bx = o.box || [0, O[1] - 30, 420, O[1] + 230];
   const line = (p, n, st) => { let a = -1e4, b = 1e4; [[0, bx[0], bx[2]], [1, bx[1], bx[3]]].forEach(([k, lo, hi]) => { if(Math.abs(n[k]) < 1e-9) return; const t1 = (lo - p[k])/n[k], t2 = (hi - p[k])/n[k]; a = Math.max(a, Math.min(t1, t2)); b = Math.min(b, Math.max(t1, t2)); });
-    if(b > a) add(g, "line", {x1:p[0] + n[0]*a, y1:p[1] + n[1]*a, x2:p[0] + n[0]*b, y2:p[1] + n[1]*b, stroke:st, "stroke-width":1.2, "stroke-dasharray":"6 4"}); };
-  const dash = !o.nodash;   // kleine Vergleichsbilder ohne Hilfslinien
-  if(dash && step >= 2){ line(O, nL, "var(--muted)"); line(O, nR, "var(--muted)"); }
-  if(dash && step >= 3){ line(E, nL, "var(--maybe)"); line(E, nR, "var(--maybe)"); }
-  if(step >= 1){ arrowLine(g, O[0], O[1], E[0], E[1], "var(--err)", 2.8, mkF); T(g, E[0] + 8, (O[1] + E[1])/2 + 5, "F", {cls:"lbl", fill:"var(--err)"}); }
+    if(b > a) add(g, "line", {x1:p[0] + n[0]*a, y1:p[1] + n[1]*a, x2:p[0] + n[0]*b, y2:p[1] + n[1]*b, stroke:st, "stroke-width":1.3, "stroke-dasharray":"7 4"}); };
+  const dash = !o.nodash;
+  if(dash && step >= 2){ line(O, nL, COL.wl); line(O, nR, COL.wl); }
+  if(dash && step >= 3){ line(E, nL, COL.sh); line(E, nR, COL.sh); }
+  if(step >= 1){ arrowLine(g, O[0], O[1], E[0], E[1], COL.F, 3, mkF); TC(g, E[0] + 8, (O[1] + E[1])/2 + 5, "F", COL.F); }
   if(step >= 4){ const L1 = [O[0] + nL[0]*FZ/10, O[1] + nL[1]*FZ/10], R1 = [O[0] + nR[0]*FZ/10, O[1] + nR[1]*FZ/10];
-    add(g, "polygon", {points:[O, L1, E, R1].map(p => p.join(",")).join(" "), fill:"var(--blue)", opacity:.08});
-    arrowLine(g, O[0], O[1], L1[0], L1[1], "var(--blue)", 2.8, mkZ); arrowLine(g, O[0], O[1], R1[0], R1[1], "var(--blue)", 2.8, mkZ);
-    TS(g, (O[0] + L1[0])/2 - 8, (O[1] + L1[1])/2 - 8, "F", "Z", {fill:"var(--blue)", "text-anchor":"end"}); TS(g, (O[0] + R1[0])/2 + 8, (O[1] + R1[1])/2 - 8, "F", "Z", {fill:"var(--blue)"}); }
-  add(g, "circle", {cx:O[0], cy:O[1], r:3, fill:"var(--ink)"});
+    add(g, "polygon", {points:[O, L1, E, R1].map(p => p.join(",")).join(" "), fill:COL.Z, opacity:.08});
+    arrowLine(g, O[0], O[1], L1[0], L1[1], COL.Z, 3, mkZ); arrowLine(g, O[0], O[1], R1[0], R1[1], COL.Z, 3, mkZ);
+    TS(g, (O[0] + L1[0])/2 - 8, (O[1] + L1[1])/2 - 8, "F", "Z", COL.Z, {"text-anchor":"end"}); TS(g, (O[0] + R1[0])/2 + 8, (O[1] + R1[1])/2 - 8, "F", "Z", COL.Z); }
+  add(g, "circle", {cx:O[0], cy:O[1], r:3, fill:"#1d2226"});
   return G;
 }
 function simSK(){
   const host = $("#fig-sk"), ctrl = $("#ctrl-sk"); if(!host) return;
-  const {svg, defs} = root(host, 420, 400, "Schneidkeil-Labor: Keil im Werkstück und Kräfteplan mit Kräfteparallelogramm"); const g = add(svg, "g");
+  const {svg, K} = root(host, 420, 420, "Schneidkeil-Labor: Flachmeißel im Holzklotz und Kräfteplan auf Karopapier"); const g = add(svg, "g");
   let beta = 50, F = 600, step = 0;
   const steps = ["0 Keil und Werkstück", "1 Kraft F zeichnen (1 mm ≙ 10 N)", "2 Wirklinien senkrecht zu den Keilflächen", "3 Wirklinien parallel durch die Pfeilspitze von F", "4 Zerteilkräfte ablesen"];
   ctrl.innerHTML = `<label>Keilwinkel β: <span class="val" id="sk-bv"></span><input type="range" id="sk-b" min="30" max="120" step="5" value="50"></label>
@@ -3161,9 +3471,11 @@ function simSK(){
     <div class="readout" id="sk-out"></div>`;
   function draw(){
     g.replaceChildren();
-    drawWedge(g, defs, beta, [210, 92], {len:84, forces:step >= 4});
-    T(g, 12, 128, "Kräfteplan (1 mm ≙ 10 N)", {});
-    const G = forcePlan(g, defs, beta, F, [210, 168], step, {box:[0, 140, 420, 400]});
+    FT.hall(g, K, 0, 0, 420, 160, {floor:.62});
+    keilScene(g, K, beta, [210, 106], {forces:step >= 4, w:30, h:100, blade:70});
+    FT.paper(g, K, 8, 168, 404, 244);
+    TC(g, 18, 190, "Kräfteplan 1 mm ≙ 10 N", "#1d2226");
+    const G = forcePlan(g, K, beta, F, [210, 200], step, {box:[8, 168, 412, 412]});
     $("#sk-bv").textContent = beta + "°"; $("#sk-fv").textContent = fN(F) + " N";
     const st = clamp((beta - 25)/95, 0, 1); $("#sk-st").style.width = Math.round(st*100) + "%"; $("#sk-stv").textContent = st < .3 ? "gering" : st < .65 ? "mittel" : "hoch";
     $("#sk-out").innerHTML = `<span>Schritt</span><b>${steps[step]}</b><span>F im Kräfteplan</span><b>${step >= 1 ? fz(F/10) + " mm" : "–"}</b>
@@ -3177,73 +3489,72 @@ function simSK(){
   $("#sk-a").onclick = () => { step = 4; draw(); };
   draw();
 }
-FIG["le-keil"] = h => { const {svg, defs} = root(h, 420, 330, "Kräfteparallelogramm am Schneidkeil");
-  drawWedge(svg, defs, 50, [210, 96], {len:84, forces:true});
-  forcePlan(svg, defs, 50, 700, [210, 176], 4, {box:[0, 150, 420, 330]});
-  T(svg, 12, 140, "Kräfteplan", {}); };
-FIG["le-beta"] = h => { const {svg, defs} = root(h, 420, 216, "Zwei Keilwinkel bei gleicher Kraft");
+FIG["le-keil"] = h => { const {svg, K} = root(h, 420, 400, "Flachmeißel im Holzklotz und Kräfteparallelogramm");
+  FT.hall(svg, K, 0, 0, 420, 160, {floor:.62}); keilScene(svg, K, 50, [210, 106], {forces:true, w:30, h:100, blade:70});
+  FT.paper(svg, K, 8, 168, 404, 226); TC(svg, 18, 190, "Kräfteplan", "#1d2226"); forcePlan(svg, K, 50, 700, [210, 200], 4, {box:[8, 168, 412, 394]}); };
+FIG["le-beta"] = h => { const {svg, K} = root(h, 420, 250, "Zwei Keilwinkel bei gleicher Kraft");
+  FT.paper(svg, K, 4, 4, 412, 242);
   const a = add(svg, "g", {transform:"translate(-85,0) scale(.82)"}), b = add(svg, "g", {transform:"translate(160,0) scale(.82)"});
-  drawWedge(a, defs, 80, [210, 70], {len:60, work:false}); forcePlan(a, defs, 80, 700, [210, 110], 4, {nodash:true});
-  drawWedge(b, defs, 40, [210, 70], {len:60, work:false}); forcePlan(b, defs, 40, 700, [210, 110], 4, {nodash:true});
-  T(svg, 88, 208, "β = 80°: je ≈ 545 N", {"text-anchor":"middle", cls:"lbl"}); T(svg, 332, 208, "β = 40°: je ≈ 1 023 N", {"text-anchor":"middle", cls:"lbl"}); };
-FIG["a13-keile"] = h => { const {svg, defs} = root(h, 420, 170, "Spaltkeil mit 30° und Kaltmeißel mit 70°");
-  const a = add(svg, "g", {transform:"translate(-100,30)"}), b = add(svg, "g", {transform:"translate(110,30)"});
-  drawWedge(a, defs, 30, [210, 100], {len:90, work:false}); drawWedge(b, defs, 70, [210, 100], {len:90, work:false});
-  T(svg, 110, 160, "Spaltkeil β = 30°", {"text-anchor":"middle", cls:"lbl"}); T(svg, 320, 160, "Kaltmeißel β = 70°", {"text-anchor":"middle", cls:"lbl"}); };
+  keilScene(a, K, 80, [210, 96], {block:false, w:30, h:80, blade:30}); forcePlan(a, K, 80, 700, [210, 110], 4, {nodash:true});
+  keilScene(b, K, 40, [210, 96], {block:false, w:30, h:80, blade:50}); forcePlan(b, K, 40, 700, [210, 110], 4, {nodash:true});
+  TC(svg, 88, 234, "β = 80°: je ≈ 545 N", "#1d2226", {"text-anchor":"middle"}); TC(svg, 332, 234, "β = 40°: je ≈ 1 023 N", "#1d2226", {"text-anchor":"middle"}); };
+FIG["a13-keile"] = h => { const {svg, K} = root(h, 420, 230, "Spaltkeil mit 30° und Kaltmeißel mit 70°"); FT.table(svg, K, 0, 0, 420, 230);
+  FT.chisel(svg, K, {x:110, y:190, beta:30, w:44, h:160, blade:110, shadow:true}); FT.chisel(svg, K, {x:310, y:190, beta:70, w:44, h:160, blade:40, shadow:true});
+  TL(svg, 110, 218, "Spaltkeil β = 30°", {"text-anchor":"middle", big:true}); TL(svg, 310, 218, "Kaltmeißel β = 70°", {"text-anchor":"middle", big:true}); };
 
 /* =====================================================================
-   Problemstellung: Hubzylinder einer Hebebühne (eigene Konstruktion)
+   Problemstellung: Hubzylinder einer Hebebühne im Halbschnitt (eigene Konstruktion)
    ===================================================================== */
-function cylinder(svg, defs, o){
-  o = o || {}; const st = lin(defs, STEEL), ch = lin(defs, CHROME), br = lin(defs, BRONZE), oil = lin(defs, OIL);
-  /* Gelenkauge links mit Bolzen ④ */
-  add(svg, "rect", {x:40, y:116, width:30, height:28, fill:st, stroke:"#3d454d"});
-  add(svg, "circle", {cx:40, cy:130, r:22, fill:st, stroke:"#3d454d"}); add(svg, "circle", {cx:40, cy:130, r:10, fill:lin(defs, [[0,"#2f3a44"],[.4,"#8c98a2"],[1,"#2f3a44"]]), stroke:"#1f262c"});
-  /* Zylinderrohr ① im Schnitt */
-  add(svg, "rect", {x:66, y:92, width:232, height:12, fill:st, stroke:"#3d454d"}); add(svg, "rect", {x:66, y:156, width:232, height:12, fill:st, stroke:"#3d454d"});
-  add(svg, "rect", {x:66, y:104, width:8, height:52, fill:st, stroke:"#3d454d"});
-  add(svg, "rect", {x:74, y:104, width:104, height:52, fill:oil});
-  for(let x=78; x<290; x+=10){ add(svg, "line", {x1:x, y1:104, x2:x + 6, y2:108, stroke:"#5b6670", "stroke-width":.7}); add(svg, "line", {x1:x + 6, y1:104, x2:x, y2:108, stroke:"#5b6670", "stroke-width":.7}); }
-  /* Kolben und Kolbenstange ② */
-  add(svg, "rect", {x:178, y:105, width:22, height:50, rx:2, fill:st, stroke:"#3d454d"});
-  add(svg, "rect", {x:200, y:121, width:190, height:18, fill:ch, stroke:"#3d454d"});
-  /* Zylinderkopf mit Führungsbuchse ③ */
-  add(svg, "rect", {x:280, y:104, width:18, height:17, fill:st, stroke:"#3d454d"}); add(svg, "rect", {x:280, y:139, width:18, height:17, fill:st, stroke:"#3d454d"});
-  add(svg, "rect", {x:282, y:113, width:14, height:8, fill:br}); add(svg, "rect", {x:282, y:139, width:14, height:8, fill:br});
-  for(let k=0;k<6;k++){ add(svg, "circle", {cx:284 + (k%3)*5, cy:115 + (k>2?3:0), r:.9, fill:"#5a3d14"}); add(svg, "circle", {cx:284 + (k%3)*5, cy:141 + (k>2?3:0), r:.9, fill:"#5a3d14"}); }
-  /* Stangenauge rechts */
-  add(svg, "circle", {cx:398, cy:130, r:16, fill:st, stroke:"#3d454d"}); add(svg, "circle", {cx:398, cy:130, r:7, fill:"#2f3a44"});
-  /* Ventilblock mit Steuerschieber ⑤ und Leitung */
-  add(svg, "rect", {x:86, y:20, width:96, height:46, rx:3, fill:st, stroke:"#3d454d"});
-  add(svg, "rect", {x:96, y:36, width:76, height:14, rx:2, fill:"#d9dee3", stroke:"#3d454d"});
-  add(svg, "rect", {x:104, y:38, width:58, height:10, rx:4, fill:lin(defs, [[0,"#2f3a44"],[.4,"#b8c2ca"],[1,"#2f3a44"]]), stroke:"#1f262c"});
-  add(svg, "path", {d:"M134,66 L134,92", stroke:"#c98d1e", "stroke-width":6, fill:"none"});
-  T(svg, 88, 13, "Ventil", {});
-  if(o.pins){ pin(svg, 120, 186, 1); lead(svg, 120, 175, 120, 168);
-    pin(svg, 330, 186, 2); lead(svg, 330, 175, 330, 139);
-    pin(svg, 300, 74, 3); lead(svg, 300, 85, 290, 112);
-    pin(svg, 40, 186, 4); lead(svg, 40, 175, 40, 140);
-    pin(svg, 222, 22, 5); lead(svg, 211, 25, 162, 42); }
+function cylinder(g, K, o){
+  o = o || {}; FT.hall(g, K, 0, 0, 420, o.H || 210, {floor:.9});
+  const y = 120, rT = 34, wall = 7;
+  add(g, "rect", {x:34, y:y - 14, width:34, height:28, fill:K.h("blue"), stroke:"#132b40"});
+  add(g, "circle", {cx:36, cy:y, r:22, fill:K.r("eyeL", [[0,"#6d9cc2"],[1,"#16324a"]], .35, .3, .9), stroke:"#132b40"});
+  add(g, "circle", {cx:36, cy:y, r:10, fill:K.r("pin", [[0,"#9aa3ab"],[.6,"#4b545c"],[1,"#22282d"]], .35, .3, .8), stroke:"#111"});
+  add(g, "rect", {x:62, y:y - rT, width:236, height:2*rT, rx:4, fill:K.h("blue"), stroke:"#132b40", filter:K.shadow()});
+  add(g, "rect", {x:66, y:y - rT + wall, width:226, height:rT - wall, fill:K.g("boreH", [[0,"#7a848d"],[.5,"#d4dbe1"],[1,"#8d97a0"]])});
+  for(let x=70; x<284; x+=9){ add(g, "line", {x1:x, y1:y - rT + wall, x2:x + 7, y2:y, stroke:"#5a646d", "stroke-width":.5, opacity:.6}); add(g, "line", {x1:x + 7, y1:y - rT + wall, x2:x, y2:y, stroke:"#5a646d", "stroke-width":.5, opacity:.6}); }
+  add(g, "rect", {x:62, y:y - rT, width:236, height:wall, fill:"#c4ccd3", stroke:"#2f363c", "stroke-width":.7});
+  for(let x=64; x<292; x+=6) add(g, "line", {x1:x, y1:y - rT + wall, x2:x + 6, y2:y - rT, stroke:"#2f363c", "stroke-width":.5});
+  add(g, "rect", {x:66, y:y - rT + wall, width:84, height:rT - wall, fill:"#e8b23a", opacity:.5});
+  add(g, "rect", {x:150, y:y - rT + wall, width:26, height:2*(rT - wall), fill:K.v("steel"), stroke:"#2f363c"});
+  [156, 168].forEach(x => add(g, "rect", {x, y:y - rT + wall, width:5, height:6, fill:"#121416"}));
+  add(g, "rect", {x:176, y:y - 11, width:232, height:22, fill:K.h("chrome"), stroke:"#2f363c"});
+  add(g, "rect", {x:282, y:y - rT - 4, width:22, height:2*rT + 8, rx:3, fill:K.h("blue"), stroke:"#132b40"});
+  add(g, "rect", {x:284, y:y - 20, width:18, height:9, fill:K.h("bronze"), stroke:"#553912", "stroke-width":.6});
+  for(let k=0;k<6;k++) add(g, "circle", {cx:287 + (k%3)*5, cy:y - 17 + (k>2?3:0), r:.9, fill:"#3a2a10"});
+  add(g, "rect", {x:302, y:y - 15, width:5, height:4, fill:"#121416"});
+  add(g, "circle", {cx:398, cy:y, r:16, fill:K.r("eyeR", [[0,"#f2f5f7"],[1,"#6f7a83"]], .35, .3, .9), stroke:"#2f363c"}); add(g, "circle", {cx:398, cy:y, r:7, fill:"#22282d"});
+  add(g, "rect", {x:96, y:y - rT - 12, width:16, height:12, fill:K.v("brass"), stroke:"#5c460c"});
+  add(g, "path", {d:`M104,${y - rT - 12} L104,${y - rT - 30} L132,${y - rT - 30}`, fill:"none", stroke:"#1d2226", "stroke-width":7, "stroke-linejoin":"round"});
+  FT.box3(g, K, {x:132, y:30, w:110, h:40, d:12, front:K.h("grey"), shadow:true});
+  add(g, "rect", {x:140, y:44, width:94, height:14, rx:3, fill:"#20262b"});
+  add(g, "rect", {x:146, y:46, width:76, height:10, rx:4, fill:K.h("chrome"), stroke:"#2f363c"});
+  [168, 196].forEach(x => add(g, "rect", {x, y:46, width:8, height:10, fill:"#20262b", opacity:.6}));
+  if(o.pins){ const pin = (x, yy, n) => { add(g, "circle", {cx:x, cy:yy, r:11, fill:"#ffffff", stroke:"#0c77b7", "stroke-width":2}); add(g, "text", {x, y:yy + 5, "text-anchor":"middle", class:"ft-s", "font-weight":700, style:"fill:#0c77b7"}, [String(n)]); };
+    const ln = (x1, y1, x2, y2) => add(g, "line", {x1, y1, x2, y2, stroke:"#0c77b7", "stroke-width":1.6});
+    ln(120, 179, 120, y - 6); pin(120, 190, 1); ln(350, 179, 350, y + 8); pin(350, 190, 2); ln(316, 75, 293, y - 18); pin(316, 64, 3); ln(36, 179, 36, y + 8); pin(36, 190, 4); ln(261, 50, 222, 51); pin(272, 50, 5); }
+  TL(g, 186, 22, "Ventil", {"text-anchor":"middle"});
 }
-FIG["problem"] = h => { const {svg, defs} = root(h, 420, 204, "Hubzylinder einer Hebebühne im Schnitt mit den Positionen 1 bis 5"); cylinder(svg, defs, {pins:true}); };
+FIG["problem"] = h => { const {svg, K} = root(h, 420, 210, "Hubzylinder einer Hebebühne im Halbschnitt mit den Positionen 1 bis 5"); cylinder(svg, K, {pins:true}); };
 FIG["pr-zyl"] = FIG["problem"];
-FIG["pr-loes"] = h => { const {svg, defs} = root(h, 420, 280, "Hubzylinder mit den Fertigungsverfahren");
-  const g = add(svg, "g", {transform:"translate(0,40)"}); cylinder(g, defs, {});
-  const lab = (x, y, s, lx, ly) => { T(svg, x, y, s, {"text-anchor":"middle"}); lead(svg, x, y + (ly > y ? 5 : -15), lx, ly); };
-  lab(120, 248, "① gehont: Kreuzschliff", 120, 206); lab(316, 248, "② vergütet + hartverchromt", 330, 178);
-  lab(300, 20, "③ gesintert, ölgetränkt", 290, 152); lab(56, 272, "④ nitriert", 40, 180); lab(110, 20, "⑤ gehärtet + geläppt", 132, 82); };
+FIG["pr-loes"] = h => { const {svg, K} = root(h, 420, 300, "Hubzylinder mit den Fertigungsverfahren");
+  const g = add(svg, "g", {transform:"translate(0,40)"}); cylinder(g, K, {H:210});
+  const lab = (x, y, s, lx, ly) => { add(svg, "line", {x1:x, y1:y + (ly > y ? 5 : -15), x2:lx, y2:ly, stroke:"#0c77b7", "stroke-width":1.4}); T(svg, x, y, s, {"text-anchor":"middle"}); };
+  lab(124, 280, "① gehont: Kreuzschliff", 120, 140); lab(318, 280, "② vergütet + hartverchromt", 340, 162);
+  lab(338, 20, "③ gesintert, ölgetränkt", 293, 144); lab(40, 20, "④ nitriert", 36, 150); lab(166, 20, "⑤ gehärtet + geläppt", 186, 86); };
 
 /* ---------- Zusatz ---------- */
-FIG["zx-1"] = h => { const {svg, defs} = root(h, 420, 90, "Lange Gewindespindel"); add(svg, "rect", {x:10, y:36, width:400, height:18, fill:lin(defs, STEEL)});
-  for(let x=40; x<380; x+=7) add(svg, "line", {x1:x, y1:36, x2:x + 5, y2:54, stroke:"#47515a", "stroke-width":1});
-  T(svg, 210, 80, "Gewindespindel, 900 mm, fertig geschliffen", {"text-anchor":"middle"}); };
-FIG["zx-2"] = h => { const {svg, defs} = root(h, 420, 300, "Schrauben im Zinkbad"); bath(svg, defs, {metal:"zn", d:6}); };
-FIG["zx-3"] = h => { const {svg, defs} = root(h, 420, 110, "Kleine Lagerbuchsen"); const b = lin(defs, BRONZE);
-  for(let k=0;k<6;k++){ const x = 40 + k*66; add(svg, "ellipse", {cx:x, cy:40, rx:24, ry:9, fill:b, stroke:"#5a3d14"}); add(svg, "rect", {x:x - 24, y:40, width:48, height:34, fill:b}); add(svg, "ellipse", {cx:x, cy:74, rx:24, ry:9, fill:b, stroke:"#5a3d14"}); add(svg, "ellipse", {cx:x, cy:40, rx:11, ry:4, fill:"#3a2a10"}); }
-  T(svg, 210, 104, "Lagerbuchsen für Rührwerke (50 000 Stück)", {"text-anchor":"middle"}); };
-FIG["zx-4"] = h => { const {svg, defs} = root(h, 420, 130, "Ventilblock mit Bohrung"); add(svg, "rect", {x:90, y:10, width:240, height:90, rx:4, fill:lin(defs, STEEL), stroke:"#3d454d"});
-  add(svg, "ellipse", {cx:210, cy:55, rx:34, ry:32, fill:"#2f3a44"}); add(svg, "ellipse", {cx:210, cy:55, rx:30, ry:28, fill:"none", stroke:"#8c98a2", "stroke-dasharray":"3 3"});
-  T(svg, 210, 124, "Ventilblock: Bohrung unrund (übertrieben dargestellt)", {"text-anchor":"middle"}); };
+FIG["zx-1"] = h => { const {svg, K} = root(h, 420, 110, "Lange Gewindespindel auf dem Holztisch"); FT.table(svg, K, 0, 0, 420, 110);
+  FT.shaftH(svg, K, {x:14, y:46, l:390, d:22, shadow:true, chamfer:true}); for(let x=60; x<360; x+=6) add(svg, "line", {x1:x, y1:35, x2:x + 4, y2:57, stroke:"#47515a", "stroke-width":1.1});
+  TL(svg, 210, 96, "Gewindespindel, 900 mm, fertig geschliffen", {"text-anchor":"middle"}); };
+FIG["zx-3"] = h => { const {svg, K} = root(h, 420, 130, "Kleine Lagerbuchsen auf dem Holztisch"); FT.table(svg, K, 0, 0, 420, 130);
+  for(let k=0;k<6;k++) FT.bush(svg, K, {x:22 + k*66, y:30 + (k%2)*12, w:44, h:34, look:"bronze", shadow:true});
+  TL(svg, 210, 120, "Lagerbuchsen für Rührwerke (50 000 Stück)", {"text-anchor":"middle"}); };
+FIG["zx-4"] = h => { const {svg, K} = root(h, 420, 160, "Ventilblock mit unrunder Bohrung"); FT.table(svg, K, 0, 0, 420, 160);
+  FT.box3(svg, K, {x:120, y:36, w:170, h:96, d:24, front:K.h("grey"), shadow:true});
+  add(svg, "ellipse", {cx:205, cy:84, rx:30, ry:27, fill:"#1d2226"}); add(svg, "ellipse", {cx:205, cy:84, rx:27, ry:27, fill:"none", stroke:"#9aa3ab", "stroke-width":1.2, "stroke-dasharray":"3 3"});
+  TL(svg, 205, 152, "Bohrung unrund (übertrieben dargestellt)", {"text-anchor":"middle"}); };
 
 /* ---------- Start ---------- */
 simHG(); simSI(); simGA(); simWB(); simHL(); simSK();
