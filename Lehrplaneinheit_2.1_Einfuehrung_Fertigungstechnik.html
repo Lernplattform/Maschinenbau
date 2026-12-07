@@ -794,7 +794,7 @@ svg.gfx .ft-s{font-size:14px} svg.gfx .ft-l{font-size:16px} svg.gfx .ft-d{font-s
     <div class="lt-row"><div><p>Beim <b>Läppen</b> ist das Korn nicht in einem Stein gebunden, sondern <b>lose</b> in einer Paste. Das Werkstück liegt auf einer drehenden, sehr ebenen Läppscheibe, dazwischen die Läpppaste. Die Körner rollen zwischen Scheibe und Werkstück und tragen dabei winzige Späne ab, vor allem an den höchsten Stellen. So entstehen <b>extrem ebene und glatte Flächen</b> mit Rautiefen unter 1 µm. Geläppt werden Dichtflächen, Ventilsitze, Steuerschieber und die Messflächen von Endmaßen. Honen und Läppen gehören wie alle Verfahren dieser Station zum <b>Trennen</b>: Die Form wird geändert, der Zusammenhalt verkleinert.</p></div><div class="figcell"><div data-fig="le-laepp"></div><p class="small">Läppen: Lose Körner rollen zwischen Scheibe und Werkstück.</p></div></div>
     <h3>Kräfte am Schneidkeil</h3>
     <div class="lt-row"><div><p>Bei allen Werkzeugen mit geometrisch bestimmter Schneide ist die Grundform der <b>Keil</b>. Drückt man ihn mit der Kraft $F$ in den Werkstoff, staucht er den Werkstoff an der Spitze, es bilden sich Risse. Die Keilflächen drücken den Werkstoff auseinander, und zwar immer <b>senkrecht zu den Keilflächen</b>. Diese Kräfte heißen <b>Zerteilkräfte</b> $F_Z$. Sie zerteilen den Werkstoff ganz, etwa beim Meißel, oder heben einen Span ab, etwa beim Fräsen.</p>
-    <p>Wie groß die Zerteilkräfte sind, bestimmt man zeichnerisch mit einem <b>Kräfteparallelogramm</b>. (1) Man wählt einen Kräftemaßstab, zum Beispiel 1 mm ≙ 10 N, und zeichnet $F$ als Pfeil senkrecht nach unten, beginnend an der Keilspitze. (2) Von der Keilspitze aus zeichnet man die beiden <b>Wirklinien</b> der Zerteilkräfte, jede senkrecht zu ihrer Keilfläche. (3) Beide Wirklinien werden parallel verschoben, bis sie durch die Pfeilspitze von $F$ gehen. (4) Die Schnittpunkte legen die Länge der Zerteilkräfte fest: Sie reichen von der Keilspitze bis zu den Schnittpunkten. $F$ ist die Diagonale des Parallelogramms. Die gemessene Länge rechnet man mit dem Maßstab in Newton um.</p></div><div class="figcell"><div data-fig="le-keil"></div><p class="small">Kräfteparallelogramm am Schneidkeil: $F$ ist die Diagonale, die Zerteilkräfte stehen senkrecht auf den Keilflächen.</p></div></div>
+    <p>Wie groß die Zerteilkräfte sind, bestimmt man zeichnerisch mit einem <b>Kräfteparallelogramm</b>. (1) Man wählt einen Kräftemaßstab, zum Beispiel 1 mm ≙ 10 N, und zeichnet $F$ als Pfeil senkrecht nach unten, beginnend an der Keilspitze. (2) Von der Keilspitze aus zeichnet man die beiden <b>Wirklinien</b> der Zerteilkräfte, jede senkrecht zu ihrer Keilfläche. (3) Beide Wirklinien werden parallel verschoben, bis sie durch die Pfeilspitze von $F$ gehen. (4) Die Schnittpunkte legen die Länge der Zerteilkräfte fest: Sie reichen von der Keilspitze bis zu den Schnittpunkten. $F$ ist die Diagonale des Parallelogramms. Die gemessene Länge rechnet man mit dem Maßstab in Newton um. (5) $F$ wird mit zwei kurzen Schrägstrichen durchgestrichen, weil sie in die Zerteilkräfte zerlegt ist. Der Maßstab steht immer im Kräfteplan.</p></div><div class="figcell"><div data-fig="le-keil"></div><p class="small">Kräfteparallelogramm am Schneidkeil: $F$ ist die Diagonale, die Zerteilkräfte stehen senkrecht auf den Keilflächen.</p></div></div>
     <h3>Kleiner Keilwinkel, große Kraft</h3>
     <div class="lt-row"><div><p>Je kleiner der Keilwinkel $β$, desto flacher verlaufen die Wirklinien und desto breiter wird das Parallelogramm: Die <b>Zerteilkräfte werden größer</b>, obwohl $F$ gleich bleibt. Rechnerisch gilt das rechtwinklige Dreieck aus halber Kraft $F/2$ und Zerteilkraft, mit dem Winkel $β/2$ an der Keilspitze:</p>
     <div class="fbox fl"><p class="fcap">Zerteilkraft am Schneidkeil</p>$$\sin\left(\dfrac{β}{2}\right) = \dfrac{F/2}{F_Z} \quad\Rightarrow\quad F_Z = \dfrac{F}{2 · \sin(β/2)}$$<p class="fnote">$F$ aufgebrachte Kraft in N · $F_Z$ Zerteilkraft je Keilfläche in N · $β$ Keilwinkel</p></div>
@@ -3507,6 +3507,12 @@ function keilScene(g, K, beta, P0, o){
     [[-1, [-Math.cos(h), Math.sin(h)]], [1, [Math.cos(h), Math.sin(h)]]].forEach(([sg, n]) => { const m = [P0[0] + sg*12*Math.sin(h), P0[1] - 12*Math.cos(h)];
       arrowLine(g, m[0], m[1], m[0] + n[0]*l, m[1] + n[1]*l, COL.Z, 3, mk); TS(g, m[0] + n[0]*l + (sg < 0 ? -30 : 6), m[1] + n[1]*l + 4, "F", "Z", COL.Z); }); }
 }
+/* v2.4 Kräftemaßstab: Text + Maßstabsbalken 0–200 N (1 Einheit ≙ 1 mm ≙ 10 N) */
+function scaleBar(g, x, y){ const c = "#1d2226";
+  TS(g, x, y, "M", "K", c); TC(g, x + 22, y, ": 1 mm ≙ 10 N", c);
+  const y2 = y + 12; add(g, "line", {x1:x, y1:y2, x2:x + 20, y2, stroke:c, "stroke-width":2});
+  [0, 10, 20].forEach(d => add(g, "line", {x1:x + d, y1:y2 - 3, x2:x + d, y2:y2 + 3, stroke:c, "stroke-width":1.2}));
+  add(g, "text", {x:x + 26, y:y2 + 4, class:"ft-l", style:`fill:${c};font-size:10px`}, ["200 N"]); }
 function forcePlan(g, K, beta, F, O, step, o){
   o = o || {}; const G = wedgeGeo(beta, F, O), {nL, nR, E, FZ} = G, mkF = arrowDefs(K.defs, COL.F), mkZ = arrowDefs(K.defs, COL.Z);
   const bx = o.box || [0, O[1] - 30, 420, O[1] + 230];
@@ -3519,6 +3525,9 @@ function forcePlan(g, K, beta, F, O, step, o){
   if(dash && step >= 2){ line(O, nL, COL.wl); line(O, nR, COL.wl); }
   if(dash && step >= 3){ line(E, nL, COL.sh); line(E, nR, COL.sh); }
   if(step >= 1){ arrowLine(g, O[0], O[1], E[0], E[1], COL.F, 3, mkF); TC(g, E[0] + 8, (O[1] + E[1])/2 + 5, "F", COL.F); }
+  /* v2.4 (Lehrkraft: „IMMER den Maßstab im Kräfteplan einzeichnen und die ursprüngliche (blaue) Kraft mit zwei kurzen schrägen Strichen durchstreichen“) */
+  if(o.scale) scaleBar(g, o.scale[0], o.scale[1]);
+  if(step >= 4){ const my = (O[1] + E[1])/2 - 10; [0, 7].forEach(d => add(g, "line", {x1:O[0] - 7, y1:my + d + 4, x2:O[0] + 7, y2:my + d - 4, stroke:COL.F, "stroke-width":2, "stroke-linecap":"round"})); }
   if(step >= 4){ const L1 = [O[0] + nL[0]*FZ/10, O[1] + nL[1]*FZ/10], R1 = [O[0] + nR[0]*FZ/10, O[1] + nR[1]*FZ/10];
     add(g, "polygon", {points:[O, L1, E, R1].map(p => p.join(",")).join(" "), fill:COL.Z, opacity:.08});
     arrowLine(g, O[0], O[1], L1[0], L1[1], COL.Z, 3, mkZ); arrowLine(g, O[0], O[1], R1[0], R1[1], COL.Z, 3, mkZ);
@@ -3541,8 +3550,8 @@ function simSK(){
     FT.hall(g, K, 0, 0, 420, 160, {floor:.62});
     keilScene(g, K, beta, [210, 106], {forces:step >= 4, w:30, h:100, blade:70});
     FT.paper(g, K, 8, 168, 404, 244);
-    TC(g, 18, 190, "Kräfteplan 1 mm ≙ 10 N", "#1d2226");
-    const G = forcePlan(g, K, beta, F, [210, 200], step, {box:[8, 168, 412, 412]});
+    TC(g, 18, 190, "Kräfteplan", "#1d2226");
+    const G = forcePlan(g, K, beta, F, [210, 200], step, {box:[8, 168, 412, 412], scale:[18, 384]});
     $("#sk-bv").textContent = beta + "°"; $("#sk-fv").textContent = fN(F) + " N";
     const st = clamp((beta - 25)/95, 0, 1); $("#sk-st").style.width = Math.round(st*100) + "%"; $("#sk-stv").textContent = st < .3 ? "gering" : st < .65 ? "mittel" : "hoch";
     $("#sk-out").innerHTML = `<span>Schritt</span><b>${steps[step]}</b><span>F im Kräfteplan</span><b>${step >= 1 ? fz(F/10) + " mm" : "–"}</b>
@@ -3558,11 +3567,11 @@ function simSK(){
 }
 FIG["le-keil"] = h => { const {svg, K} = root(h, 420, 400, "Flachmeißel im Holzklotz und Kräfteparallelogramm");
   FT.hall(svg, K, 0, 0, 420, 160, {floor:.62}); keilScene(svg, K, 50, [210, 106], {forces:true, w:30, h:100, blade:70});
-  FT.paper(svg, K, 8, 168, 404, 226); TC(svg, 18, 190, "Kräfteplan", "#1d2226"); forcePlan(svg, K, 50, 700, [210, 200], 4, {box:[8, 168, 412, 394]}); };
+  FT.paper(svg, K, 8, 168, 404, 226); TC(svg, 18, 190, "Kräfteplan", "#1d2226"); forcePlan(svg, K, 50, 700, [210, 200], 4, {box:[8, 168, 412, 394], scale:[18, 366]}); };
 FIG["le-beta"] = h => { const {svg, K} = root(h, 420, 250, "Zwei Keilwinkel bei gleicher Kraft");
   FT.paper(svg, K, 4, 4, 412, 242);
   const a = add(svg, "g", {transform:"translate(-85,0) scale(.82)"}), b = add(svg, "g", {transform:"translate(160,0) scale(.82)"});
-  keilScene(a, K, 80, [210, 110], {block:false, w:30, h:80, blade:30}); forcePlan(a, K, 80, 700, [210, 110], 4, {nodash:true, wedge:false});
+  keilScene(a, K, 80, [210, 110], {block:false, w:30, h:80, blade:30}); forcePlan(a, K, 80, 700, [210, 110], 4, {nodash:true, wedge:false, scale:[287, 27]});
   keilScene(b, K, 40, [210, 110], {block:false, w:30, h:80, blade:50}); forcePlan(b, K, 40, 700, [210, 110], 4, {nodash:true, wedge:false});
   TC(svg, 88, 234, "β = 80°: je ≈ 545 N", "#1d2226", {"text-anchor":"middle"}); TC(svg, 332, 234, "β = 40°: je ≈ 1 023 N", "#1d2226", {"text-anchor":"middle"}); };
 FIG["a13-keile"] = h => { const {svg, K} = root(h, 420, 230, "Spaltkeil mit 30° und Kaltmeißel mit 70°"); FT.table(svg, K, 0, 0, 420, 230);
@@ -3663,7 +3672,7 @@ Steps($("#ex-a13"), {
     {h:"1 Kraft zeichnen", b:"$F = 600\\ N$ ≙ 60 mm. Pfeil senkrecht nach unten, Beginn an der Keilspitze."},
     {h:"2 Wirklinien", b:"Von der Keilspitze aus je eine Linie <b>senkrecht zu jeder Keilfläche</b> zeichnen. Länge noch unbekannt."},
     {h:"3 Parallel verschieben", b:"Beide Wirklinien parallel durch die Pfeilspitze von F verschieben (Geodreieck)."},
-    {h:"4 Ablesen", b:"Die Schnittpunkte begrenzen die Zerteilkräfte. Gemessen: je 60 mm ≙ <b>600 N</b>."},
+    {h:"4 Ablesen", b:"Die Schnittpunkte begrenzen die Zerteilkräfte. Gemessen: je 60 mm ≙ <b>600 N</b>. $F$ mit zwei kurzen Schrägstrichen durchstreichen: Sie ist jetzt durch die Zerteilkräfte ersetzt. Maßstab im Kräfteplan angeben."},
     {h:"5 Nachrechnen", b:"$F_Z = \\dfrac{F}{2 · \\sin(β/2)} = \\dfrac{600\\ N}{2 · \\sin 30°} = \\dfrac{600\\ N}{1} = \\boldsymbol{600\\ N}$"},
     {h:"Antwortsatz", b:"Bei β = 60° ist jede Zerteilkraft so groß wie die aufgebrachte Kraft: 600 N. Ein spitzerer Keil würde mehr erzeugen."}
   ],
