@@ -3512,7 +3512,7 @@ function scaleBar(g, x, y){ const c = "#1d2226";
   TS(g, x, y, "M", "K", c); TC(g, x + 22, y, ": 1 mm ≙ 10 N", c);
   const y2 = y + 12; add(g, "line", {x1:x, y1:y2, x2:x + 20, y2, stroke:c, "stroke-width":2});
   [0, 10, 20].forEach(d => add(g, "line", {x1:x + d, y1:y2 - 3, x2:x + d, y2:y2 + 3, stroke:c, "stroke-width":1.2}));
-  add(g, "text", {x:x + 26, y:y2 + 4, class:"ft-l", style:`fill:${c};font-size:10px`}, ["200 N"]); }
+  add(g, "text", {x:x + 26, y:y2 + 4, class:"ft-l", style:`fill:${c}`}, ["200 N"]); }
 function forcePlan(g, K, beta, F, O, step, o){
   o = o || {}; const G = wedgeGeo(beta, F, O), {nL, nR, E, FZ} = G, mkF = arrowDefs(K.defs, COL.F), mkZ = arrowDefs(K.defs, COL.Z);
   const bx = o.box || [0, O[1] - 30, 420, O[1] + 230];
