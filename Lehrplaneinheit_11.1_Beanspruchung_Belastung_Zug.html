@@ -2864,7 +2864,7 @@ function adjKette(o){ const n = o.liste.length, V = o.liste.map(k => { const c =
 window.STK = {COL, RAD, norm, clamp, komp, pol, summe, dw, fz, fN, T, pfeil, winkel, achsen, papier, krafteck, passt, ptr, aussen, ziehen, vermutung, adjPfeil, adjKette, merk};
 })();
 
-/* ============ Spannungsbausteine Festigkeitslehre (window.FLS), v1.0 25.12.2026 (angelegt mit LE 11.1, genutzt in Kapitel 11 und 12) ============
+/* ============ Spannungsbausteine Festigkeitslehre (window.FLS), v1.1 25.12.2026 (angelegt mit LE 11.1, ergänzt mit LE 11.2, genutzt in Kapitel 11 und 12) ============
    Bildsprache des Kapitels: Schnittfläche GELB mit Schraffur, Zugspannung ROT, Druckspannung BLAU, Schub- und Torsionsspannung VIOLETT, äußere Kräfte schwarz.
    Braucht die Statik-Bausteine: „@libs statik/st_szene statik/st_kraft fl_tab fl_spannung“ (aus anderen Ordnern: festigkeit/fl_spannung). K = STS.kit(defs) bzw. root(…).K.
    FARBEN  FLS.ZUG · DRUCK · SCHUB · GELB
@@ -2880,6 +2880,11 @@ window.STK = {COL, RAD, norm, clamp, komp, pol, summe, dw, fz, fN, T, pfeil, win
              → {P(x, y, z) → [px, py] verformter Punkt (y ab Mittellinie, z in die Tiefe), marke:[[px, py] ×4], soll:[[…] ×4] unverformtes Quadrat}
    LUPE    FLS.quadrat(g, {x, y, s, ist, soll}) markiertes Quadrat vergrößert: gestrichelt vorher, farbig nachher
    ZEICHEN FLS.art(g, K, art, {x, y, s}) Übersichtszeichnung einer Beanspruchungsart: zug, druck, biegung, scher, torsion, pressung, knick (etwa 100 × 110 Einheiten · s, (x, y) = Mitte)
+   v1.1 (LE 11.2) SCHRAUBE UND KETTE:
+           FLS.schraube(g, K, {x, y, r, L, b, kopf:true, dreh, hell}) Sechskantschraube von der Seite, Achse senkrecht, (x, y) = Auflage unter dem Kopf, Schaft nach unten; r halber Nenn-Ø, L Schaftlänge, b Gewindelänge, dreh in Grad um (x, y)
+           FLS.mutter(g, K, {x, y, r, h}) Mutter von der Seite ((x, y) = Mitte) · FLS.kopf(g, K, {x, y, r, txt}) Blick auf den Schraubenkopf (r = halbe Eckenweite) mit Festigkeitsklasse, fs kleinste Schrift
+           FLS.rohr(g, d, t, {col}) Pfad d als runder Stahl der Dicke t (Haken, Bügel, Kettenglied) · FLS.glied(g, {x, y, w, h, t, kante}) Kettenglied, (x, y) = Mitte, w × h außen, kante:true = von der Schmalseite
+           FLS.kettenzug(g, {x, y1, y2, t}) senkrechte Kette aus abwechselnd gedrehten Gliedern zwischen y1 und y2 · FLS.flaeche(g, K, x, y, rx, ry, {grau}) gelbe Schnittfläche als Ellipse
    Beispiel: const {svg, K} = STS.root(host, 300, 300, "Zugstab im Schnitt"); FLS.schnitt(svg, K, {x:150, y:150, r:34, oben:70, unten:70, spalt:46, art:"zug", s:34, kraft:true, name:"F"}); */
 (function(){
 "use strict";
@@ -2951,10 +2956,21 @@ function art(g, K, a, o){ const q = add(g, "g", {transform:`translate(${o.x},${o
   else { R(-44, 12, 80, 30, dunkel); add(q, "rect", {x:-14, y:9.5, width:28, height:5, fill:gelb(K), stroke:"#8a6a00", "stroke-width":1}); R(-14, -26, 28, 36, hell, 9); V(4, -60, 4, -32); }
   return q; }
 
-window.FLS = {ZUG, DRUCK, SCHUB, GELB, mix, pf, moment, gelb, schnitt, quer, verteilung, saeule, koerper, quadrat, art};
+/* ---------- v1.1: Schraube, Kette, runder Stahl (LE 11.2) ---------- */
+function rohr(g, d, t, o){ o = o || {}; const q = add(g, "g"), st = {d, fill:"none", "stroke-linejoin":"round", "stroke-linecap":o.ende || "butt"}; [["#2f3940", t + 2.2], [o.col || "#7f8b95", t], [mix(o.col || "#7f8b95", "#ffffff", .45), t*.62], ["#ffffff", t*.2]].forEach(([c, w], i) => add(q, "path", Object.assign({}, st, {stroke:c, "stroke-width":w, opacity:i === 3 ? .75 : 1}))); return q; }
+function glied(g, o){ const {x, y, w, h, t} = o; if(o.kante) return rohr(g, `M${x},${y - h/2 + t/2} V${y + h/2 - t/2}`, t, {ende:"round", col:o.col}); const a = (w - t)/2, b = (h - t)/2, r = a; return rohr(g, `M${x - a},${y - b + r} a${r},${r} 0 0 1 ${2*r},0 V${y + b - r} a${r},${r} 0 0 1 ${-2*r},0 z`, t, {col:o.col}); }
+function kettenzug(g, o){ const t = o.t, h = 5*t, p = h - 2*t, n = Math.max(1, Math.round((o.y2 - o.y1 - 2*t)/p)), s = (o.y2 - o.y1 - h)/Math.max(1, n - 1), q = add(g, "g"), Y = i => n === 1 ? (o.y1 + o.y2)/2 : o.y1 + h/2 + i*s; for(let i=0;i<n;i+=2) glied(q, {x:o.x, y:Y(i), w:3.4*t, h, t, col:o.col}); for(let i=1;i<n;i+=2) glied(q, {x:o.x, y:Y(i), h, t, kante:true, col:o.col}); return q; }
+function schraube(g, K, o){ const {x, y, r, L} = o, b = o.b ?? L*.5, q = add(g, "g", o.dreh ? {transform:`rotate(${o.dreh} ${x} ${y})`} : {}), rand = {stroke:"#2f3940", "stroke-width":1.2}, k = 1.3*r, e = 1.9*r; add(q, "rect", {x:x - r, y, width:2*r, height:L - b, fill:K.v("steel"), ...rand});
+  const n = Math.max(3, Math.round(b/(r*.42))), p = b/n, i = r*.84; let l = `M${x - r},${y + L - b}`, z = ""; for(let j=0;j<n;j++) l += ` L${x - i},${y + L - b + (j + .5)*p} L${x - r},${y + L - b + (j + 1)*p}`; for(let j=n;j>0;j--) z += ` L${x + i},${y + L - b + (j - .5)*p - p*.25} L${x + r},${y + L - b + (j - 1)*p}`; add(q, "path", {d:`${l} L${x - i},${y + L + r*.2} H${x + i} L${x + r},${y + L}${z} z`, fill:K.v("steel"), ...rand}); for(let j=0;j<n;j++) add(q, "path", {d:`M${x - i},${y + L - b + (j + .5)*p} L${x + i},${y + L - b + (j + .25)*p}`, stroke:"#4b565f", "stroke-width":1.1});
+  if(o.kopf !== false){ add(q, "rect", {x:x - e, y:y - k, width:2*e, height:k, rx:2.5, fill:K.v("steel"), ...rand}); add(q, "path", {d:`M${x - e*.5},${y - k} v${k} M${x + e*.5},${y - k} v${k}`, stroke:"#3f4a53", "stroke-width":1.1}); } return q; }
+function mutter(g, K, o){ const {x, y, r} = o, e = 1.9*r, h = o.h || 1.5*r; add(g, "rect", {x:x - e, y:y - h/2, width:2*e, height:h, rx:2.5, fill:K.v("steel"), stroke:"#2f3940", "stroke-width":1.2}); add(g, "path", {d:`M${x - e*.5},${y - h/2} v${h} M${x + e*.5},${y - h/2} v${h}`, stroke:"#3f4a53", "stroke-width":1.1}); }
+function kopf(g, K, o){ const {x, y, r} = o, q = add(g, "g"), p = [0, 1, 2, 3, 4, 5].map(i => [x + r*Math.cos((i*60 + (o.w || 0))*RAD), y + r*Math.sin((i*60 + (o.w || 0))*RAD)]); add(q, "polygon", {points:P(p), fill:K.g("flkopf", [[0,"#eef2f5"],[.5,"#aeb9c2"],[1,"#7a8690"]], 1, 1), stroke:"#2f3940", "stroke-width":1.6, "stroke-linejoin":"round"}); add(q, "circle", {cx:x, cy:y, r:r*.84, fill:K.r("flkopfr", [[0,"#f7f9fa"],[.7,"#c3ccd3"],[1,"#9aa6b0"]]), stroke:"#5b6670", "stroke-width":1}); if(o.txt) add(q, "text", {x, y:y + Math.max(4.8, r*.2), "text-anchor":"middle", style:`font-size:${Math.max(o.fs || 14.4, r*.56).toFixed(1)}px;font-weight:800;fill:#1f2933;font-family:${r < 24 ? "inherit;letter-spacing:-.4px" : "var(--mono,monospace)"}`}, [o.txt]); return q; }
+const flaeche = (g, K, x, y, rx, ry, o) => add(g, "ellipse", {cx:x, cy:y, rx, ry, fill:o && o.grau ? "#dbe1e6" : gelb(K), stroke:"#3f4a53", "stroke-width":1.5});
+
+window.FLS = {rohr, glied, kettenzug, schraube, mutter, kopf, flaeche, ZUG, DRUCK, SCHUB, GELB, mix, pf, moment, gelb, schnitt, quer, verteilung, saeule, koerper, quadrat, art};
 })();
 
-/* ============ Tabellen und Rechenkern Festigkeitslehre (window.FL), v1.0 25.12.2026 (angelegt mit LE 11.1, genutzt in Kapitel 11 und 12) ============
+/* ============ Tabellen und Rechenkern Festigkeitslehre (window.FL), v1.1 25.12.2026 (angelegt mit LE 11.1, ergänzt mit LE 11.2, genutzt in Kapitel 11 und 12) ============
    Läuft auch in Node: const FL = require(".../lib_fl_tab.js"). Einheiten überall N, mm, N/mm², Nmm. Kein DOM nötig, nur FL.tab… liefert HTML-Text.
    Einbinden: „@libs fl_tab“ (Kapitel 11, Ordner festigkeit), sonst „@libs festigkeit/fl_tab“.
    DATEN (nur Tatsachen):
@@ -2972,7 +2988,11 @@ window.FLS = {ZUG, DRUCK, SCHUB, GELB, mix, pf, moment, gelb, schnitt, quer, ver
    RECHNEN: FL.norm(reihe, x) nächstgrößeres Normmaß (null, wenn keins reicht) · FL.dAusS(S) = √(4·S/π) · FL.dAusW(W, "a"|"p") Vollkreis
      FL.zug({F, Re, nu, reihe}) → {zul, Serf, derf, d, S, sig, nu, Fzul} Dimensionieren mit gewähltem Normmaß; FL.nachweis({F, S, Re}) → {sig, nu}
      FL.seil({FG, L, h}) → {a (Grad zur Waagrechten), F} zwei gleiche Seilkräfte bei Last in der Mitte, Spannweite L, Durchhang h, Aufhängung gleich hoch, Seil ohne Gewicht
-   TEXT: FL.fz(x, stellen) Dezimalkomma · FL.tabWerk([k, …]) · FL.tabGew([8, 10, …]) · FL.tabKlasse([…]) · FL.tabIPE([…]) · FL.tabPass() · FL.tabNu() → HTML-Tabellen (Klasse „sv“, KaTeX-frei)
+   v1.1 (LE 11.2) Schrauben, Ketten, Dehnung:
+     FL.EMOD[k] = {n, von, bis, E} E-Modul: Bereich in kN/mm² (Tabellenbuch S. 46), E = Rechenwert in N/mm²; Schlüssel stahl 210 000 · ti 120 000 · ms (CuZn40) 90 000 · al 70 000
+     FL.dehn({F, S, L, E}) → {sig, eps, dL} · FL.Sverf({F, L, E, dL}) → Fläche, bei der die Verlängerung gerade dL ist · FL.klemm({FR, mu}) → nötige Anpresskraft F_N
+     FL.schraube({F, klasse, nu, reihe}) → {Re, zul, Serf, d (M…), S, sig, nu} mit Spannungsquerschnitt · FL.kette({F, zul, reihe}) → {Serf je Schenkel, derf, d, S (beide), sig} · FL.innen(D, S) → Innen-Ø des Rings
+   TEXT: FL.tabE() Tabelle der E-Moduln · FL.fz(x, stellen) Dezimalkomma · FL.tabWerk([k, …]) · FL.tabGew([8, 10, …]) · FL.tabKlasse([…]) · FL.tabIPE([…]) · FL.tabPass() · FL.tabNu() → HTML-Tabellen (Klasse „sv“, KaTeX-frei)
    Beispiel: const r = FL.zug({F:25000, Re:FL.WERK.E295.Re, nu:2, reihe:[12, 14, 16, 18]}); // r.derf 14,69 → r.d 16, r.nu 2,37 */
 (function(root){
 "use strict";
@@ -3019,6 +3039,12 @@ const nachweis = o => { const sig = o.F/o.S; return {sig, nu:o.Re/sig}; };
 const zug = o => { const zul = o.Re/o.nu, Serf = o.F/zul, derf = dAusS(Serf), d = norm(o.reihe || "rund", derf), A = d == null ? null : S("kreis", {d}), n = A ? nachweis({F:o.F, S:A, Re:o.Re}) : {sig:null, nu:null}; return {zul, Serf, derf, d, S:A, sig:n.sig, nu:n.nu, Fzul:A ? zul*A : null}; };
 const seil = o => { const a = Math.atan(2*o.h/o.L); return {a:a*180/Pi, F:o.FG/(2*Math.sin(a))}; };
 
+/* v1.1: Schrauben, Ketten, Dehnung (LE 11.2) */
+const EMOD = {stahl:{n:"Stahl", von:196, bis:216, E:210000}, ti:{n:"Titanlegierung", von:112, bis:130, E:120000}, ms:{n:"CuZn40 (Messing)", von:80, bis:100, E:90000}, al:{n:"Aluminiumlegierung", von:60, bis:80, E:70000}};
+const dehn = o => { const sig = o.F/o.S, eps = sig/o.E; return {sig, eps, dL:eps*o.L}; }, Sverf = o => o.F*o.L/(o.E*o.dL), klemm = o => o.FR/o.mu, innen = (D, A) => Math.sqrt(D*D - 4*A/Pi);
+const schraube = o => { const Re = klasse(o.klasse).Re, zul = Re/o.nu, Serf = o.F/zul, d = (o.reihe || [5,6,8,10,12,16,20,24]).find(x => GEW[x].S >= Serf - 1e-9) || null, A = d && GEW[d].S; return {Re, zul, Serf, d, S:A, sig:A ? o.F/A : null, nu:A ? Re*A/o.F : null}; };
+const kette = o => { const Serf = o.F/(2*o.zul), derf = dAusS(Serf), d = norm(o.reihe || [4,6,8,10,13], derf), A = d && 2*S("kreis", {d}); return {Serf, derf, d, S:A, sig:A ? o.F/A : null}; };
+
 const fz = (x, d) => { const s = d == null ? String(x) : (+x).toFixed(d); return s.replace(".", ",").replace("-", "−"); };
 const sb = (a, b) => `<i>${a}</i><sub>${b}</sub>`, tab = (kopf, zeilen) => `<table class="sv fl-tab"><tr>${kopf.map(k => `<th>${k}</th>`).join("")}</tr>${zeilen.map(z => `<tr>${z.map((c, i) => `<${i ? "td" : "th"}>${c}</${i ? "td" : "th"}>`).join("")}</tr>`).join("")}</table>`;
 const tabWerk = L => tab(["Werkstoff", sb("R", "e") + " in N/mm²", sb("R", "m") + " in N/mm²", "Verwendung"], (L || Object.keys(WERK)).map(k => [WERK[k].n, WERK[k].Re, WERK[k].Rm, WERK[k].v]));
@@ -3028,7 +3054,9 @@ const tabIPE = L => tab(["Profil", sb("W", "x") + " in cm³", "<i>S</i> in cm²"
 const tabPass = () => tab(["Welle Ø in mm", "<i>b</i>", "<i>h</i>", sb("t", "1"), "Länge <i>l</i>"], PASS.map(p => [`über ${p.von} bis ${p.bis}`, p.b, p.h, fz(p.t1), `${p.l0} bis ${p.l1}`]));
 const tabNu = () => tab(["Belastung", "Sicherheitszahl ν (Stahl)"], [["ruhend (Lastfall I)", `${fz(NU.ruhend[0])} bis ${fz(NU.ruhend[1])}`], ["dynamisch (Lastfall II und III)", `${NU.dynamisch[0]} bis ${NU.dynamisch[1]}`]]);
 
-const FL = {WERK, DICKE, reDicke, GEW, KLASSE, klasse, NORM, PASS, passfeder, IPE, NU, E:EM, grenze, S, Wa, Wp, F_W, norm, dAusS, dAusW, nachweis, zug, seil, fz, tabWerk, tabGew, tabKlasse, tabIPE, tabPass, tabNu};
+const tabE = L => tab(["Werkstoff", "<i>E</i> in N/mm²"], (L || Object.keys(EMOD)).map(k => [EMOD[k].n, fz(EMOD[k].E).replace(/(\d)(?=(\d{3})$)/, "$1\u202f")]));
+
+const FL = {EMOD, dehn, Sverf, klemm, innen, schraube, kette, tabE, WERK, DICKE, reDicke, GEW, KLASSE, klasse, NORM, PASS, passfeder, IPE, NU, E:EM, grenze, S, Wa, Wp, F_W, norm, dAusS, dAusW, nachweis, zug, seil, fz, tabWerk, tabGew, tabKlasse, tabIPE, tabPass, tabNu};
 if(typeof module !== "undefined" && module.exports) module.exports = FL; else root.FL = FL;
 })(typeof window !== "undefined" ? window : globalThis);
 
@@ -3214,7 +3242,8 @@ FIG["zx-4"] = h => { const {g, K} = fig(h, 440, 260, "Flachstange aus S275, 60 m
 
 sim1(); sim2(); sim3(); sim4(); sim5();
 const kenn = $("#kennwerte"); if(kenn) kenn.innerHTML = `<div class="tbl-wrap">${FL.tabWerk()}</div>`;
-document.querySelectorAll("[data-fig]").forEach(d => { if(!d.firstChild && FIG[d.dataset.fig]) FIG[d.dataset.fig](d); });
+const nach = () => document.querySelectorAll("[data-fig]").forEach(d => { if(!d.firstChild && FIG[d.dataset.fig]) FIG[d.dataset.fig](d); }); nach(); setTimeout(nach, 0);   // zweiter Lauf: Musterbeispiele werden erst nach dieser Datei aufgebaut
+document.addEventListener("click", e => { if(e.target.closest("[data-step]")) setTimeout(nach, 0); });
 })();
 
 /* ============ Musterbeispiel LE 11.1 (eigenes Beispiel) ============ */
